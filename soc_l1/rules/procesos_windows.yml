@@ -1,0 +1,388 @@
+# Procesos y scripts de Windows del usuario actual.
+title: PowerShell con comando codificado
+id: 53abe901-f93c-5525-a921-eecc5893d3a6
+description: El comando va en Base64, forma habitual de ocultar lo que ejecuta.
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: ['\powershell.exe', '\pwsh.exe']}
+  enc: {CommandLine|re|i: '\s[-/–]e(nc?|nco|ncod\w*|c)?\s+[''"]?[A-Za-z0-9+/=]{40,}'}
+  condition: img and enc
+falsepositives: [Algunas herramientas de administración e IDE]
+tags: [attack.execution, attack.defense-evasion, attack.t1059.001, attack.t1027]
+soc: {key: PROC-001, level: 12, title: "PowerShell con comando codificado, lanzado por {ParentName}"}
+---
+title: PowerShell descarga y ejecuta contenido
+id: e4e62db3-a9c0-5896-9e28-bc04b1349525
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: ['\powershell.exe', '\pwsh.exe', '\cmd.exe']}
+  down: {CommandLine|contains: [DownloadString, DownloadFile, DownloadData, Invoke-WebRequest, 'iwr ', 'curl ', Invoke-RestMethod, 'irm ', Net.WebClient, Start-BitsTransfer]}
+  run: {CommandLine|contains: ['iex ', 'iex(', '|iex', '| iex', Invoke-Expression, 'Start-Process', '[ScriptBlock]::Create']}
+  condition: all of them
+falsepositives: [Instaladores que piden pegar un comando, como Scoop o Chocolatey]
+tags: [attack.execution, attack.command-and-control, attack.t1059.001, attack.t1105]
+soc: {key: PROC-002, level: 12, title: "PowerShell descarga y ejecuta contenido, lanzado por {ParentName}"}
+---
+title: PowerShell oculto y sin restricciones
+id: fbe75448-d20c-5ce0-b0ec-bca2e7667a77
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: ['\powershell.exe', '\pwsh.exe']}
+  hidden: {CommandLine|re|i: '\s[-/]w(in\w*)?\s+(hidden|1\b)'}
+  bypass: {CommandLine|re|i: '\s[-/]e(p|x\w*)\s+(bypass|unrestricted)'}
+  condition: all of them
+falsepositives: [Tareas programadas y lanzadores de aplicaciones]
+tags: [attack.execution, attack.defense-evasion, attack.t1059.001, attack.t1564.003]
+soc: {key: PROC-003, level: 9, title: "PowerShell oculto y sin restricciones, lanzado por {ParentName}"}
+---
+title: Intérprete lanzado desde un programa de Office o PDF
+id: 9efde773-0800-5190-8bd2-19df4a8dc920
+description: Un documento que abre una consola suele ser una macro o un exploit.
+logsource: {category: process_creation, product: windows}
+detection:
+  parent: {ParentImage|endswith: ['\winword.exe', '\excel.exe', '\powerpnt.exe', '\outlook.exe', '\onenote.exe', '\mspub.exe', '\eqnedt32.exe', '\acrord32.exe', '\acrobat.exe', '\foxitpdfreader.exe']}
+  child: {Image|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe', '\rundll32.exe', '\regsvr32.exe', '\bitsadmin.exe', '\certutil.exe', '\curl.exe']}
+  condition: parent and child
+tags: [attack.execution, attack.initial-access, attack.t1204.002, attack.t1566.001]
+soc: {key: PROC-004, level: 14, title: "{ParentName} abrió {ProcessName}: posible documento malicioso"}
+---
+title: Intérprete lanzado desde el navegador
+id: 6ac85bc1-7d4e-523a-86f4-d0588563d9e1
+logsource: {category: process_creation, product: windows}
+detection:
+  parent: {ParentImage|endswith: ['\chrome.exe', '\msedge.exe', '\firefox.exe', '\brave.exe', '\opera.exe']}
+  child: {Image|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe']}
+  native: {CommandLine|contains: [chrome-extension://, 'parent-window', '\\.\pipe\']}
+  condition: parent and child and not native
+falsepositives: [Extensiones con componente nativo]
+tags: [attack.execution, attack.initial-access, attack.t1204, attack.t1059]
+soc: {key: PROC-005, level: 11, title: "El navegador {ParentName} abrió {ProcessName}"}
+---
+title: Comando pegado en Ejecutar con descarga (engaño «ClickFix»)
+id: 444f3bb0-5fda-51a1-a58b-87f6e85c0184
+description: Páginas falsas de verificación piden pegar un comando en la ventana Ejecutar. El Explorador aparece como proceso padre.
+logsource: {category: process_creation, product: windows}
+detection:
+  parent: {ParentImage|endswith: '\explorer.exe'}
+  child: {Image|endswith: ['\powershell.exe', '\pwsh.exe', '\cmd.exe', '\mshta.exe', '\msiexec.exe', '\curl.exe', '\rundll32.exe']}
+  web: {CommandLine|contains: ['http://', 'https://', DownloadString, 'iwr ', 'irm ', 'iex', 'curl ', '-enc']}
+  condition: all of them
+tags: [attack.execution, attack.initial-access, attack.t1204.004, attack.t1059]
+soc: {key: PROC-006, level: 14, title: "Posible engaño ClickFix: {ProcessName} con descarga desde el Explorador"}
+---
+title: mshta ejecuta contenido remoto o script en línea
+id: a563653b-b8b8-5ea8-87c6-2ef834d46c53
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\mshta.exe'}
+  arg: {CommandLine|contains: ['http://', 'https://', 'javascript:', 'vbscript:', '\\\\']}
+  condition: img and arg
+tags: [attack.defense-evasion, attack.t1218.005]
+soc: {key: PROC-010, level: 14, title: "mshta ejecuta contenido remoto, lanzado por {ParentName}"}
+---
+title: regsvr32 con scriptlet o URL
+id: f0bd4fc3-6a5f-57cd-bcf9-61b3b073ea1a
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\regsvr32.exe'}
+  arg: {CommandLine|contains: ['scrobj', '/i:http', '-i:http', '\Temp\', '\Downloads\', '\AppData\Roaming\']}
+  condition: img and arg
+tags: [attack.defense-evasion, attack.t1218.010]
+soc: {key: PROC-011, level: 13, title: "regsvr32 registra un componente sospechoso"}
+---
+title: rundll32 desde carpeta de usuario o con script
+id: a792a1ee-4228-5559-8985-a6300221a460
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\rundll32.exe'}
+  arg: {CommandLine|contains: ['javascript:', '\Temp\', '\Downloads\', '\AppData\Roaming\', '\Users\Public\', 'http://', 'https://', '\ProgramData\']}
+  dump: {CommandLine|contains|all: [comsvcs, MiniDump]}
+  condition: img and arg and not dump
+tags: [attack.defense-evasion, attack.t1218.011]
+soc: {key: PROC-012, level: 12, title: "rundll32 ejecuta código desde un lugar inusual"}
+---
+title: certutil usado para descargar o decodificar
+id: e07e391b-abab-5923-993b-b851cd50a1e9
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\certutil.exe'}
+  arg: {CommandLine|contains|windash: ['-urlcache', '-verifyctl', '-decode', '-decodehex', '-encode']}
+  condition: img and arg
+tags: [attack.command-and-control, attack.defense-evasion, attack.t1105, attack.t1140]
+soc: {key: PROC-013, level: 13, title: "certutil descarga o decodifica un archivo"}
+---
+title: bitsadmin crea una transferencia
+id: 95cfd380-4353-517f-8232-1bb2f1dc81ce
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\bitsadmin.exe'}
+  arg: {CommandLine|contains: [/transfer, /addfile, /SetNotifyCmdLine, /create]}
+  condition: img and arg
+tags: [attack.defense-evasion, attack.persistence, attack.t1197]
+soc: {key: PROC-014, level: 11, title: "bitsadmin crea una transferencia en segundo plano"}
+---
+title: msiexec instala un paquete desde Internet
+id: 01baed19-391e-59a5-a0dc-4e99261059a0
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\msiexec.exe'}
+  url: {CommandLine|contains: ['http://', 'https://']}
+  condition: img and url
+falsepositives: [Instaladores corporativos]
+tags: [attack.defense-evasion, attack.t1218.007]
+soc: {key: PROC-015, level: 11, title: "msiexec instala un paquete desde Internet"}
+---
+title: Script ejecutado desde carpeta temporal o de descargas
+id: 1bdefff4-100d-548d-a102-84c47668991e
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: ['\wscript.exe', '\cscript.exe']}
+  path: {CommandLine|contains: ['\Temp\', '\Downloads\', '\Descargas\', '\AppData\Roaming\', '\Users\Public\', '.zip\', '\ProgramData\']}
+  condition: img and path
+tags: [attack.execution, attack.t1059.005, attack.t1204.002]
+soc: {key: PROC-016, level: 12, title: "{ProcessName} ejecuta un script descargado"}
+---
+title: WMIC crea procesos o consulta equipos remotos
+id: 40013f8b-bee3-532c-9031-1ba29a24b9c2
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\wmic.exe'}
+  arg: {CommandLine|contains: ['process call create', '/node:', shadowcopy, '/format:http']}
+  condition: img and arg
+tags: [attack.execution, attack.t1047]
+soc: {key: PROC-017, level: 12, title: "WMIC usado para ejecutar o administrar a distancia"}
+---
+title: Volcado de memoria de LSASS o del registro SAM
+id: 183bb692-4ae2-573d-aaff-4bbd76b445e6
+description: Intento de extraer contraseñas de Windows.
+logsource: {category: process_creation, product: windows}
+detection:
+  comsvcs: {CommandLine|contains|all: [comsvcs, MiniDump]}
+  procdump: {CommandLine|contains|all: [procdump, lsass]}
+  reg: {CommandLine|re|i: 'reg(\.exe)?"?\s+save\s+"?hk(lm|ey_local_machine)\\(sam|system|security)'}
+  tools: {CommandLine|contains: ['sekurlsa::', 'lsadump::', 'privilege::debug', 'Invoke-Mimikatz']}
+  condition: 1 of them
+tags: [attack.credential-access, attack.t1003.001, attack.t1003.002]
+soc: {key: PROC-020, level: 15, title: "Intento de robo de credenciales de Windows con {ProcessName}"}
+---
+title: Acceso a contraseñas guardadas del navegador
+id: f781aeda-b98c-51c0-9ec6-0f0854263713
+logsource: {category: process_creation, product: windows}
+detection:
+  data: {CommandLine|contains: ['\User Data\Default\Login Data', '\User Data\Local State', 'logins.json', 'key4.db', '\Network\Cookies']}
+  img: {Image|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\robocopy.exe', '\xcopy.exe', '\sqlite3.exe', '\python.exe', '\esentutl.exe']}
+  condition: data and img
+tags: [attack.credential-access, attack.t1555.003]
+soc: {key: PROC-021, level: 14, title: "{ProcessName} accede a contraseñas o cookies del navegador"}
+---
+title: Listado de credenciales guardadas en Windows
+id: c2e44978-7fab-51e4-b3f3-bb17909f2282
+logsource: {category: process_creation, product: windows}
+detection:
+  cmdkey: {Image|endswith: '\cmdkey.exe', CommandLine|contains: /list}
+  vault: {Image|endswith: '\vaultcmd.exe', CommandLine|contains: /list}
+  wifi: {Image|endswith: '\netsh.exe', CommandLine|contains|all: [wlan, 'key=clear']}
+  condition: 1 of them
+tags: [attack.credential-access, attack.t1555.004, attack.t1552]
+soc: {key: PROC-022, level: 11, title: "{ProcessName} lista credenciales guardadas"}
+---
+title: Eliminación de copias de seguridad
+id: 502a5f3e-89c1-5874-853a-340d8db6243e
+description: Paso previo típico del ransomware.
+logsource: {category: process_creation, product: windows}
+detection:
+  vss: {CommandLine|contains|all: [vssadmin, delete, shadows]}
+  resize: {CommandLine|contains|all: [vssadmin, resize, shadowstorage]}
+  wmic: {CommandLine|contains|all: [shadowcopy, delete]}
+  wb: {CommandLine|contains|all: [wbadmin, delete]}
+  bcd: {CommandLine|contains|all: [bcdedit, recoveryenabled, 'no']}
+  condition: 1 of them
+tags: [attack.impact, attack.t1490]
+soc: {key: PROC-023, level: 15, title: "Intento de eliminar copias de seguridad con {ProcessName}"}
+---
+title: Desactivación del antivirus o del firewall por comando
+id: e40e07eb-b447-56f4-ae69-65e8ff3191c5
+logsource: {category: process_creation, product: windows}
+detection:
+  mp: {CommandLine|contains: ['DisableRealtimeMonitoring', 'DisableBehaviorMonitoring', 'DisableIOAVProtection', 'Add-MpPreference -Exclusion', 'Set-MpPreference -Exclusion', 'MpCmdRun.exe -RemoveDefinitions']}
+  fw: {CommandLine|contains|all: [netsh, firewall, 'off']}
+  fwps: {CommandLine|contains|all: [Set-NetFirewallProfile, 'False']}
+  svc: {CommandLine|re|i: '\b(sc|net)(\.exe)?"?\s+(stop|config|delete)\s+"?(windefend|wscsvc|mpssvc|sense|wuauserv)'}
+  condition: 1 of them
+tags: [attack.defense-evasion, attack.t1562.001, attack.t1562.004]
+soc: {key: PROC-024, level: 14, playbook: AV, title: "{ProcessName} intenta desactivar defensas de Windows"}
+---
+title: Borrado de registros de eventos o del historial
+id: 25359a7d-a615-5076-b926-78b9c0833f3c
+logsource: {category: process_creation, product: windows}
+detection:
+  wevt: {Image|endswith: '\wevtutil.exe', CommandLine|re|i: '\s(cl|clear-log)\s'}
+  ps: {CommandLine|contains: [Clear-EventLog, 'Remove-EventLog', 'ConsoleHost_history.txt', 'Set-PSReadlineOption -HistorySaveStyle SaveNothing']}
+  fsutil: {CommandLine|contains|all: [fsutil, usn, deletejournal]}
+  condition: 1 of them
+tags: [attack.defense-evasion, attack.t1070.001, attack.t1070.003]
+soc: {key: PROC-025, level: 13, title: "{ProcessName} borra registros o historial"}
+---
+title: Creación de tarea programada desde la consola
+id: 88556bfd-c00e-5d82-8ad6-1eb2c5b1d784
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\schtasks.exe', CommandLine|contains: /create}
+  ps: {CommandLine|contains: Register-ScheduledTask}
+  condition: 1 of them
+falsepositives: [Instaladores y actualizadores]
+tags: [attack.persistence, attack.execution, attack.t1053.005]
+soc: {key: PROC-030, level: 8, playbook: PERS, title: "{ParentName} creó una tarea programada"}
+---
+title: Tarea programada con contenido sospechoso
+id: 65f138f4-ff87-5675-89e2-a46f372a8dc2
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\schtasks.exe', CommandLine|contains: /create}
+  bad: {CommandLine|contains: [powershell, mshta, wscript, 'cmd /c', 'cmd.exe /c', '\Temp\', '\AppData\', 'http://', 'https://', '\Users\Public\']}
+  condition: img and bad
+tags: [attack.persistence, attack.t1053.005]
+soc: {key: PROC-031, level: 12, playbook: PERS, title: "Tarea programada sospechosa creada por {ParentName}"}
+---
+title: Creación de usuarios o cambios de grupo por comando
+id: fe33c40f-ca82-53f9-ba6a-3a647c4a8d05
+logsource: {category: process_creation, product: windows}
+detection:
+  net: {Image|endswith: ['\net.exe', '\net1.exe'], CommandLine|contains: /add}
+  ps: {CommandLine|contains: [New-LocalUser, Add-LocalGroupMember]}
+  condition: 1 of them
+tags: [attack.persistence, attack.t1136.001, attack.t1098]
+soc: {key: PROC-032, level: 12, playbook: AUTH, title: "Intento de crear usuarios o cambiar grupos con {ProcessName}"}
+---
+title: Comando de reconocimiento (base para correlaciones)
+id: 7f5cb2fc-f16b-5083-aa82-364244dd5ac2
+name: reconocimiento_windows
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: ['\whoami.exe', '\systeminfo.exe', '\ipconfig.exe', '\nltest.exe', '\net.exe', '\net1.exe', '\tasklist.exe', '\quser.exe', '\qwinsta.exe', '\arp.exe', '\route.exe', '\nbtstat.exe', '\netstat.exe', '\hostname.exe', '\cmdkey.exe', '\dsquery.exe', '\klist.exe']}
+  condition: img
+soc: {key: PROC-033, level: 0}
+---
+title: Ráfaga de comandos de reconocimiento
+id: 8e29cc95-5355-5771-b5ac-e11c12d688a2
+description: Varias herramientas de información del sistema en pocos minutos, como hace un intruso al llegar.
+falsepositives: [Diagnóstico manual, scripts de soporte]
+correlation:
+  type: value_count
+  rules: [reconocimiento_windows]
+  group-by: [Owner]
+  timespan: 5m
+  condition: {gte: 5, field: ProcessName}
+tags: [attack.discovery, attack.t1033, attack.t1087, attack.t1018]
+soc: {key: PROC-034, level: 10, title: "Reconocimiento del equipo: {Count} herramientas distintas en 5 min"}
+---
+title: Consulta de dominio o relaciones de confianza
+id: e504cb5f-203c-5373-af72-42bd77ac58cf
+logsource: {category: process_creation, product: windows}
+detection:
+  nltest: {CommandLine|contains: ['/domain_trusts', '/dclist', '/all_trusts']}
+  net: {CommandLine|contains: ['group "domain admins"', 'group "admins. del dominio"', 'accounts /domain']}
+  tools: {ProcessName: [adfind.exe, sharphound.exe, bloodhound.exe]}
+  condition: 1 of them
+tags: [attack.discovery, attack.t1482, attack.t1087.002]
+soc: {key: PROC-035, level: 12, title: "{ProcessName} consulta información del dominio"}
+---
+title: Proceso del sistema ejecutado desde una ruta falsa
+id: 89b81849-fbdc-55fe-b51d-5c11d559a0ad
+description: El nombre es de un proceso de Windows, pero no está en su carpeta.
+logsource: {category: process_creation, product: windows}
+detection:
+  name: {ProcessName: [svchost.exe, lsass.exe, csrss.exe, winlogon.exe, services.exe, smss.exe, wininit.exe, taskhostw.exe, dwm.exe, conhost.exe, spoolsv.exe, RuntimeBroker.exe, sihost.exe]}
+  real: {Image|contains: ['\Windows\System32\', '\Windows\SysWOW64\', '\Windows\WinSxS\']}
+  path: {Image|contains: '\'}
+  condition: name and path and not real
+tags: [attack.defense-evasion, attack.t1036.005]
+soc: {key: PROC-040, level: 15, group: [Image], title: "{ProcessName} se ejecuta desde una ruta falsa"}
+---
+title: Archivo con doble extensión
+id: 7bab8361-b63b-536c-a4ac-eaae7437bd1c
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|re|i: '\.(pdf|docx?|xlsx?|jpe?g|png|txt|zip|rar|mp4)\s*\.(exe|scr|com|pif|bat|cmd)$'}
+  condition: img
+tags: [attack.defense-evasion, attack.execution, attack.t1036.007, attack.t1204.002]
+soc: {key: PROC-041, level: 14, group: [Image], title: "Ejecutable disfrazado de documento: {ProcessName}"}
+---
+title: Programa ejecutado desde la papelera, fuentes u otra carpeta impropia
+id: ae276ea1-7dbc-56f0-bf3e-703c27fc0615
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|contains: ['\$Recycle.Bin\', '\Windows\Fonts\', '\Windows\Tasks\', '\Users\Public\', '\Perflogs\', '\Windows\Debug\', '\Windows\Temp\']}
+  condition: img
+tags: [attack.defense-evasion, attack.t1036.005, attack.t1564]
+soc: {key: PROC-042, level: 12, group: [Image], title: "{ProcessName} se ejecuta desde una carpeta impropia"}
+---
+title: Herramienta de ataque conocida
+id: 55159c7c-5e93-504e-a645-baac2c5ac650
+logsource: {category: process_creation}
+detection:
+  name: {ProcessName|re|i: '^(mimikatz|rubeus|seatbelt|sharpup|winpeas\w*|linpeas\w*|lazagne|psexesvc|crackmapexec|netexec|nxc|responder|bloodhound|sharphound|cobaltstrike|beacon|meterpreter|sliver\w*|havoc|chisel|ligolo\w*)(\.exe|\.sh|\.py)?$'}
+  condition: name
+falsepositives: [Pruebas de seguridad autorizadas]
+tags: [attack.execution, attack.credential-access, attack.t1059, attack.t1003]
+soc: {key: PROC-043, level: 14, title: "Herramienta de ataque en ejecución: {ProcessName}"}
+---
+title: Minero de criptomonedas
+id: 910d5f0b-f7d4-541d-b679-b76814334f19
+logsource: {category: process_creation}
+detection:
+  name: {ProcessName|startswith: [xmrig, minerd, cpuminer, nbminer, t-rex, phoenixminer, lolminer, ethminer, cgminer]}
+  args: {CommandLine|contains: ['stratum+tcp://', 'stratum+ssl://', 'stratum2+tcp://', '--donate-level', 'randomx']}
+  condition: 1 of them
+tags: [attack.impact, attack.t1496]
+soc: {key: PROC-044, level: 13, title: "Minero de criptomonedas: {ProcessName}"}
+---
+title: Compresión con contraseña desde la consola
+id: 0c4228bf-4f1c-542a-81d6-79a42bc7ab48
+description: Preparación habitual de datos para sacarlos del equipo.
+logsource: {category: process_creation}
+detection:
+  img: {ProcessName: [rar.exe, winrar.exe, 7z.exe, 7za.exe, 7z, 7za, rar, zip]}
+  pass: {CommandLine|re: '\s-(hp|p)\S+|\s(--password|-P)\s?\S+'}
+  condition: img and pass
+falsepositives: [Copias de seguridad propias]
+tags: [attack.collection, attack.t1560.001]
+soc: {key: PROC-045, level: 8, title: "{ProcessName} crea un archivo comprimido con contraseña"}
+---
+title: Subida de archivos con herramientas de sincronización o consola
+id: 23e88494-620c-5c13-96cc-0bc9af78beda
+logsource: {category: process_creation}
+detection:
+  rclone: {ProcessName: [rclone, rclone.exe, megacmd.exe, mega-put], CommandLine|contains: [copy, sync, move, put]}
+  curl: {ProcessName: [curl, curl.exe], CommandLine|re: '\s(-T|--upload-file|-F|--form|--data-binary)\s'}
+  paste: {CommandLine|contains: [transfer.sh, 'file.io', pastebin.com/api, 'api.telegram.org/bot', discord.com/api/webhooks, discordapp.com/api/webhooks]}
+  condition: 1 of them
+falsepositives: [Copias de seguridad y automatizaciones propias]
+tags: [attack.exfiltration, attack.t1567]
+soc: {key: PROC-046, level: 9, title: "{ProcessName} sube datos a Internet"}
+---
+title: Bloque de script de PowerShell con técnicas de ataque
+id: 7eac8f88-b07f-599c-a134-2a6d5a3ff600
+description: PowerShell registró un script que contiene funciones típicas de ataque. Windows guarda estos bloques aunque el registro completo no esté activado.
+logsource: {category: ps_script, product: windows}
+detection:
+  amsi: {ScriptBlockText|contains: [AmsiUtils, amsiInitFailed, AmsiScanBuffer]}
+  inject: {ScriptBlockText|contains: [VirtualAllocEx, WriteProcessMemory, CreateRemoteThread, NtMapViewOfSection, QueueUserAPC]}
+  creds: {ScriptBlockText|contains: [Invoke-Mimikatz, 'sekurlsa::', Invoke-Kerberoast, Get-GPPPassword, 'DumpCreds']}
+  frame: {ScriptBlockText|contains: [Invoke-Shellcode, Invoke-ReflectivePEInjection, PowerView, Invoke-BloodHound, Invoke-PowerShellTcp, 'Net.Sockets.TCPClient(']}
+  condition: 1 of them
+falsepositives: [Módulos y pruebas de seguridad]
+tags: [attack.execution, attack.defense-evasion, attack.t1059.001, attack.t1055, attack.t1562.001]
+soc: {key: PROC-050, level: 14, title: "Script de PowerShell con técnicas de ataque"}
+---
+title: Bloque de script de PowerShell que descarga y ejecuta
+id: 16c594bf-5627-53e7-a4a1-35205dce6512
+logsource: {category: ps_script, product: windows}
+detection:
+  down: {ScriptBlockText|contains: [DownloadString, DownloadData, 'Invoke-WebRequest', 'Invoke-RestMethod', 'iwr ', 'irm ']}
+  run: {ScriptBlockText|re|i: '\biex\b|Invoke-Expression|\[Reflection\.Assembly\]::Load\('}
+  system: {Path|contains: ['\Program Files\PowerShell\', '\Program Files\WindowsPowerShell\Modules\', '\Windows\System32\WindowsPowerShell\']}  # solo un admin escribe ahí
+  condition: down and run and not system
+falsepositives: [Instaladores como Scoop o Chocolatey]
+tags: [attack.execution, attack.command-and-control, attack.t1059.001, attack.t1105]
+soc: {key: PROC-051, level: 11, title: "Script de PowerShell que descarga y ejecuta contenido"}

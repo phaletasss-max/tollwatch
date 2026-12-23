@@ -1,0 +1,192 @@
+# Cambios en arranque automático, archivos sensibles y registro.
+# Action: creado | modificado | eliminado | existente (solo registro, primera ejecución)
+title: Nuevo programa en el arranque automático (registro)
+id: 039f2fd7-de78-5eaf-9e92-990e5a159ad0
+logsource: {category: registry_set, product: windows}
+detection:
+  run: {TargetObject|contains: ['\CurrentVersion\Run\', '\CurrentVersion\RunOnce\', '\Policies\Explorer\Run\']}
+  new: {Action: [creado, modificado]}
+  condition: run and new
+falsepositives: [Instalación o actualización de programas]
+tags: [attack.persistence, attack.t1547.001]
+soc: {key: PERS-001, level: 9, title: "Nuevo arranque automático: {TargetObject}"}
+---
+title: Arranque automático con contenido sospechoso
+id: aeb49ced-6117-5636-9ebd-cc20c2957929
+logsource: {category: registry_set, product: windows}
+detection:
+  run: {TargetObject|contains: ['\CurrentVersion\Run\', '\CurrentVersion\RunOnce\', '\Policies\Explorer\Run\']}
+  live: {Action: [creado, modificado, existente]}
+  bad: {Details|contains: [powershell, pwsh, mshta, wscript, cscript, 'cmd /c', 'cmd.exe /c', regsvr32, '\Temp\', '\Downloads\', '\Users\Public\', 'http://', 'https://', '-enc']}
+  condition: all of them
+tags: [attack.persistence, attack.t1547.001]
+soc: {key: PERS-002, level: 13, title: "Arranque automático sospechoso: {TargetObject}"}
+---
+title: Secuestro de asociaciones para saltar el control de cuentas (UAC)
+id: 013d5d8e-726d-5af3-a437-15bc4dbf8ffd
+logsource: {category: registry_set, product: windows}
+detection:
+  key: {TargetObject|contains: ['\ms-settings\Shell\Open\command', '\mscfile\shell\open\command']}
+  live: {Action: [creado, modificado, existente]}
+  condition: key and live
+tags: [attack.privilege-escalation, attack.t1548.002]
+soc: {key: PERS-003, level: 15, title: "Posible salto de UAC por registro: {TargetObject}"}
+---
+title: Arranque por clave poco común del registro
+id: d6014e15-5d42-5053-8fdb-836460ecce1a
+logsource: {category: registry_set, product: windows}
+detection:
+  key: {TargetObject|endswith: ['\UserInitMprLogonScript', '\Winlogon\Shell', '\Windows\Load']}
+  live: {Action: [creado, modificado, existente]}
+  condition: key and live
+tags: [attack.persistence, attack.t1037.001, attack.t1547.004]
+soc: {key: PERS-004, level: 13, title: "Arranque por clave poco común: {TargetObject}"}
+---
+title: Cambio del protector de pantalla
+id: 54507494-f12e-5256-84d3-fec39928d108
+logsource: {category: registry_set, product: windows}
+detection:
+  key: {TargetObject|endswith: '\SCRNSAVE.EXE'}
+  new: {Action: [creado, modificado]}
+  sys: {Details|contains: ['\Windows\System32\', '\WINDOWS\system32\']}
+  condition: key and new and not sys
+tags: [attack.persistence, attack.t1546.002]
+soc: {key: PERS-005, level: 11, title: "Protector de pantalla fuera de la carpeta del sistema"}
+---
+title: Cambio del proxy del sistema
+id: dccc8028-1327-5c54-a927-64444dc02b43
+description: Un proxy nuevo permite leer o desviar la navegación.
+logsource: {category: registry_set, product: windows}
+detection:
+  key: {TargetObject|endswith: ['\Internet Settings\AutoConfigURL', '\Internet Settings\ProxyServer']}
+  new: {Action: [creado, modificado]}
+  own: {Details|re: '^http://127\.0\.0\.1:\d+/proxy\.pac$'}
+  condition: key and new and not own
+falsepositives: [VPN, proxy corporativo, herramientas de depuración]
+tags: [attack.command-and-control, attack.t1090]
+soc: {key: PERS-006, level: 10, title: "Cambió el proxy de Windows: {Details}"}
+---
+title: Archivo nuevo en la carpeta Inicio
+id: 663d076a-b3b1-56e9-ae26-197f354564aa
+logsource: {category: file_event, product: windows}
+detection:
+  path: {TargetFilename|contains: ['Programs\Startup', 'Programs/Startup']}
+  ini: {TargetFilename|endswith: desktop.ini}
+  new: {Action: [creado, modificado]}
+  condition: path and new and not ini
+falsepositives: [Instalación de programas]
+tags: [attack.persistence, attack.t1547.001]
+soc: {key: PERS-010, level: 11, title: "Archivo nuevo en la carpeta Inicio: {TargetFilename}"}
+---
+title: Cambio en el perfil de PowerShell
+id: 3c5d095c-f179-54ec-a8d8-193c475411b9
+description: El perfil se ejecuta cada vez que se abre PowerShell.
+logsource: {category: file_event}
+detection:
+  path: {TargetFilename|endswith: profile.ps1}
+  new: {Action: [creado, modificado]}
+  condition: path and new
+falsepositives: [Personalización propia, instaladores de herramientas de consola]
+tags: [attack.persistence, attack.t1546.013]
+soc: {key: PERS-011, level: 9, title: "Cambió el perfil de PowerShell: {TargetFilename}"}
+---
+title: Cambio en las claves SSH autorizadas
+id: 8fa7cf4c-1b0b-56bd-9e89-f734358a8174
+description: Quien agregue una clave acá puede entrar sin contraseña.
+logsource: {category: file_event}
+detection:
+  path: {TargetFilename|endswith: authorized_keys}
+  new: {Action: [creado, modificado]}
+  condition: path and new
+tags: [attack.persistence, attack.t1098.004]
+soc: {key: PERS-012, level: 13, title: "Cambiaron las claves SSH autorizadas: {TargetFilename}"}
+---
+title: Cambio en la configuración de SSH o Git
+id: 505d95f2-ee1b-5712-8982-582409bc5a39
+logsource: {category: file_event}
+detection:
+  path: {TargetFilename|endswith: [.ssh/config, '.ssh\config', sshd_config, .gitconfig]}
+  new: {Action: [creado, modificado]}
+  condition: path and new
+falsepositives: [Configuración propia]
+tags: [attack.persistence, attack.t1546]
+soc: {key: PERS-013, level: 6, title: "Cambió la configuración: {TargetFilename}"}
+---
+title: Cambio en el archivo hosts
+id: d44afca7-6cd6-5c20-b53b-9c9077f8e56b
+description: Permite redirigir sitios, por ejemplo un banco o el antivirus.
+logsource: {category: file_event}
+detection:
+  path: {TargetFilename|re|i: '[\\/]etc[\\/]hosts$'}
+  new: {Action: [creado, modificado]}
+  condition: path and new
+falsepositives: [Docker Desktop, VPN, WSL, desarrollo web]
+tags: [attack.impact, attack.t1565.001]
+soc: {key: PERS-014, level: 9, title: "Cambió el archivo hosts: {TargetFilename}"}
+---
+title: Cambio en los archivos de inicio de la consola
+id: c0852627-4e40-53d0-a93f-78dbf84f2ecf
+logsource: {category: file_event}
+detection:
+  path: {TargetFilename|endswith: [.bashrc, .bash_profile, .profile, .zshrc, .zprofile, config.fish, .pam_environment]}
+  sys: {TargetFilename|contains: /etc/profile.d/}
+  new: {Action: [creado, modificado]}
+  condition: (path or sys) and new
+falsepositives: [Personalización propia, instaladores de lenguajes]
+tags: [attack.persistence, attack.t1546.004]
+soc: {key: PERS-015, level: 8, title: "Cambió un archivo de inicio de la consola: {TargetFilename}"}
+---
+title: Nuevo arranque automático en Linux o macOS
+id: 6ac110ab-a85d-5487-b4bc-43dce2f5b45c
+logsource: {category: file_event}
+detection:
+  path: {TargetFilename|contains: [/.config/autostart/, /.config/systemd/user/, /etc/systemd/system/, /LaunchAgents/, /LaunchDaemons/]}
+  new: {Action: [creado, modificado]}
+  condition: path and new
+falsepositives: [Instalación de programas y servicios]
+tags: [attack.persistence, attack.t1543, attack.t1547]
+soc: {key: PERS-016, level: 9, title: "Nuevo arranque automático: {TargetFilename}"}
+---
+title: Cambio en tareas cron del sistema
+id: 43fd2a6b-12cc-5db0-903e-7f9c891028e1
+logsource: {category: file_event}
+detection:
+  path: {TargetFilename|contains: [/etc/crontab, /etc/cron.d/]}
+  new: {Action: [creado, modificado]}
+  condition: path and new
+falsepositives: [Actualización de paquetes]
+tags: [attack.persistence, attack.t1053.003]
+soc: {key: PERS-017, level: 10, title: "Cambió una tarea cron del sistema: {TargetFilename}"}
+---
+title: Biblioteca precargada en todos los programas
+id: b70f6169-4406-5dae-9983-ebbff659ff0b
+description: ld.so.preload casi nunca existe en un sistema normal; lo usan los rootkits de usuario.
+logsource: {category: file_event, product: linux}
+detection:
+  path: {TargetFilename: /etc/ld.so.preload}
+  new: {Action: [creado, modificado]}
+  condition: path and new
+tags: [attack.persistence, attack.defense-evasion, attack.t1574.006]
+soc: {key: PERS-018, level: 15, title: "Apareció /etc/ld.so.preload"}
+---
+title: Cambio en usuarios o grupos del sistema
+id: 1fa1aa7f-b11e-5ab5-9903-dc883d974dfb
+logsource: {category: file_event}
+detection:
+  path: {TargetFilename: [/etc/passwd, /etc/group]}
+  new: {Action: modificado}
+  condition: path and new
+falsepositives: [Instalación de paquetes que crean usuarios de servicio]
+tags: [attack.persistence, attack.t1136.001, attack.t1098]
+soc: {key: PERS-019, level: 9, playbook: AUTH, title: "Cambiaron los usuarios o grupos: {TargetFilename}"}
+---
+title: Cambio en un archivo vigilado por el usuario
+id: 754de1e9-f42b-5cee-84cc-d9909058f906
+description: Archivos agregados en watch_files, en config.json.
+logsource: {category: file_event}
+detection:
+  known: {TargetFilename|re|i: 'authorized_keys$|\.ssh[\\/]config$|sshd_config$|\.gitconfig$|[\\/]etc[\\/]|\.(bashrc|bash_profile|profile|zshrc|zprofile|pam_environment)$|config\.fish$|profile\.ps1$|[\\/]Startup[\\/]|[\\/](autostart|systemd|LaunchAgents|LaunchDaemons)[\\/]'}
+  live: {TargetFilename|exists: true}
+  condition: live and not known
+tags: [attack.impact, attack.t1565.001]
+soc: {key: PERS-020, level: 8, title: "Archivo vigilado {Action}: {TargetFilename}"}

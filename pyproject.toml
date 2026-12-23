@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "soc-l1"
+description = "SOC de nivel 1 para un usuario sin permisos de administrador, con reglas Sigma"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = ["pyyaml>=6.0"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+https = ["mitmproxy"]
+
+[project.scripts]
+soc-l1 = "soc_l1.server:main"
+
+[tool.setuptools]
+packages = ["soc_l1", "soc_l1.collectors"]
+
+[tool.setuptools.package-data]
+soc_l1 = ["config.default.json", "rules/*.yml", "web/*", "agent/*.ps1"]
+
+[tool.setuptools.dynamic]
+version = { attr = "soc_l1.__version__" }

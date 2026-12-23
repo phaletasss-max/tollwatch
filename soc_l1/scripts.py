@@ -1,0 +1,341 @@
+"""Inspección estática de scripts de Python que se están ejecutando. Lee el código y busca comportamientos; nunca lo ejecuta."""
+import ast
+import base64
+import binascii
+import hashlib
+import ipaddress
+import os
+import re
+import stat
+import zlib
+from pathlib import Path
+
+from .tokens import find, redact
+
+PYTHON = re.compile(r"^(?:python|pypy)[\d.]*w?(?:\.exe)?$", re.I)
+MAX_BYTES, MAX_MODULES, MAX_LAYERS = 1_000_000, 10, 4
+DECODERS = {"base64.b64decode", "base64.urlsafe_b64decode", "base64.standard_b64decode", "base64.b32decode", "base64.b85decode", "base64.a85decode",
+            "zlib.decompress", "gzip.decompress", "bz2.decompress", "lzma.decompress", "marshal.loads", "bytes.fromhex", "bytearray.fromhex",
+            "binascii.unhexlify", "binascii.a2b_base64", "codecs.decode"}
+RUN = {"os.system", "os.popen", "os.execl", "os.execlp", "os.execv", "os.execve", "os.execvp", "os.startfile", "os.posix_spawn", "pty.spawn",
+       "subprocess.Popen", "subprocess.run", "subprocess.call", "subprocess.check_call", "subprocess.check_output", "subprocess.getoutput", "subprocess.getstatusoutput"}
+EVAL = {"exec", "eval", "builtins.exec", "builtins.eval", "compile"}
+DOWNLOAD = {"urllib.request.urlopen", "urllib.request.urlretrieve", "requests.get", "requests.request", "httpx.get", "wget.download", "urllib2.urlopen", "urllib.urlopen", "urllib.urlretrieve"}
+SEND = {"requests.post", "requests.put", "httpx.post", "httpx.put", "smtplib.SMTP", "smtplib.SMTP_SSL", "ftplib.FTP", "ftplib.FTP_TLS"}
+SECRETS = re.compile(r"\.ssh[/\\]+id_|^id_(rsa|ed25519|ecdsa)$|\.aws[/\\]+credentials|\.git-credentials|\.netrc|/etc/shadow|Login Data|logins\.json|key4\.db|\.kube[/\\]+config|"
+                     r"\.docker[/\\]+config\.json|wallet\.dat|\.gnupg|Local State|_history$|leveldb|\.config[/\\]+gcloud", re.I)
+PERSIST = re.compile(r"crontab|/etc/cron|\.bashrc|\.zshrc|\.profile$|\.bash_profile|authorized_keys|CurrentVersion\\+Run|systemd/user|\.config/autostart|LaunchAgents|Start Menu.*Startup|schtasks", re.I)
+MEMORY = re.compile(r"VirtualAlloc|WriteProcessMemory|CreateRemoteThread|RtlMoveMemory|NtCreateThreadEx|QueueUserAPC|memfd_create|\bptrace\b|\bmprotect\b")
+KEYS = re.compile(r"GetAsyncKeyState|SetWindowsHookEx|/dev/input/event")
+VM = re.compile(r"\b(VMware|VirtualBox|VBOX|QEMU|IsDebuggerPresent|TracerPid|wireshark|procmon|x64dbg|ollydbg)\b", re.I)
+CHANNEL = re.compile(r"discord(app)?\.com/api/webhooks|api\.telegram\.org/bot|pastebin\.com/raw|\.ngrok(-free)?\.(io|app)|transfer\.sh|webhook\.site|\.onion\b", re.I)
+LOCKED = re.compile(r"^\.(locked|enc|encrypted|crypt|crypted|bloqueado|ransom)$", re.I)
+HOST = re.compile(r"^(?:https?://[^\s/'\"]+|[\w-]+(?:\.[\w-]+)+(?::\d+)?)", re.I)
+
+
+def is_python(name):
+    return bool(PYTHON.match(name or ""))
+
+
+def split_windows(cmd):
+    return [a or b for a, b in re.findall(r'"([^"]*)"|(\S+)', cmd or "")]
+
+
+def target(argv):
+    """Qué ejecuta este Python: ('archivo', ruta) | ('-c', código) | ('-m', módulo) | ('entrada', '')"""
+    i = 1
+    while i < len(argv):
+        a = argv[i]
+        if a == "-":
+            return "entrada", ""
+        if a in ("-W", "-X", "--check-hash-based-pycs"):
+            i += 2
+            continue
+        m = re.match(r"^-[bBdEhiIOPqsSuvVx]*([cm])(.*)$", a, re.S)
+        if m:
+            return "-" + m[1], m[2] or (argv[i + 1] if i + 1 < len(argv) else "")
+        if not a.startswith("-"):
+            return "archivo", a
+        i += 1
+    return "entrada", ""
+
+
+def read(path):
+    """Contenido de un archivo común, sin colgarse con tuberías ni dispositivos."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("no es un archivo común")
+        return f.read(MAX_BYTES)
+
+
+class Code:
+    """Un módulo ya analizado: llamadas con su nombre real, textos y asignaciones."""
+
+    def __init__(self, tree):
+        self.alias, self.assigned, self.calls, self.texts, self.looped = {}, {}, [], [], set()
+        docs = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                for a in n.names:
+                    self.alias[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+            elif isinstance(n, ast.ImportFrom) and n.module:
+                for a in n.names:
+                    self.alias[a.asname or a.name] = f"{n.module}.{a.name}"
+            elif isinstance(n, ast.Assign):
+                for t in n.targets:
+                    if isinstance(t, ast.Name):
+                        self.assigned[t.id] = n.value
+            elif isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant):
+                docs.add(id(n.value))
+            elif isinstance(n, (ast.For, ast.While, ast.ListComp, ast.GeneratorExp, ast.SetComp, ast.DictComp)):
+                self.looped.update(id(x) for x in ast.walk(n) if isinstance(x, ast.Call))
+        self.imports = {v.split(".")[0] for v in self.alias.values()}
+        self.xor = [n for n in ast.walk(tree) if isinstance(n, (ast.BinOp, ast.AugAssign)) and isinstance(n.op, ast.BitXor)]
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call):
+                name = self.name(n.func)
+                if name in ("__import__", "importlib.import_module") and n.args and isinstance(n.args[0], ast.Constant):
+                    self.imports.add(str(n.args[0].value).split(".")[0])
+                self.calls.append((name, n))
+            elif isinstance(n, ast.Constant) and id(n) not in docs and isinstance(n.value, (str, bytes)):
+                self.texts.append((n.value if isinstance(n.value, str) else n.value.decode("latin-1"), n))
+
+    def name(self, n):
+        if isinstance(n, ast.Name):
+            return self.alias.get(n.id, n.id)
+        if isinstance(n, ast.Attribute):
+            return f"{self.name(n.value)}.{n.attr}"
+        if isinstance(n, ast.Call):
+            f = self.name(n.func)
+            if f in ("__import__", "importlib.import_module") and n.args and isinstance(n.args[0], ast.Constant):
+                return str(n.args[0].value)
+            if f == "getattr" and len(n.args) > 1:
+                attr = self.value(n.args[1])
+                return f"{self.name(n.args[0])}.{attr}" if isinstance(attr, str) else "?"
+        return "?"
+
+    def expand(self, node, depth=5):
+        """Todos los nodos de una expresión, siguiendo las variables hasta su asignación."""
+        for n in ast.walk(node):
+            yield n
+            if isinstance(n, ast.Name) and depth and n.id in self.assigned:
+                yield from self.expand(self.assigned[n.id], depth - 1)
+
+    def uses(self, call, names):
+        return any(isinstance(n, ast.Call) and n is not call and self.name(n.func) in names
+                   for a in [*call.args, *(k.value for k in call.keywords)] for n in self.expand(a))
+
+    def value(self, n, depth=8):
+        """Valor de una expresión hecha solo de constantes y decodificadores conocidos. None si no se puede saber."""
+        if depth < 0:
+            return None
+        if isinstance(n, ast.Constant):
+            return n.value if isinstance(n.value, (str, bytes)) else None
+        if isinstance(n, ast.Name):
+            return self.value(self.assigned[n.id], depth - 1) if n.id in self.assigned else None
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+            a, b = self.value(n.left, depth - 1), self.value(n.right, depth - 1)
+            return a + b if a is not None and type(a) is type(b) and len(a) + len(b) < MAX_BYTES else None
+        if not isinstance(n, ast.Call):
+            return None
+        name, method = self.name(n.func), n.func.attr if isinstance(n.func, ast.Attribute) else ""
+        if method in ("decode", "encode") and name != "codecs.decode":
+            v = self.value(n.func.value, depth - 1)
+            return v if v is None else v.decode("utf-8", "replace") if isinstance(v, bytes) else v
+        v = self.value(n.args[0], depth - 1) if n.args else None
+        if v is None:
+            return None
+        raw = v.encode("latin-1", "ignore") if isinstance(v, str) else v
+        try:
+            if name in ("base64.b64decode", "base64.standard_b64decode", "binascii.a2b_base64"):
+                return base64.b64decode(raw)
+            if name == "base64.urlsafe_b64decode":
+                return base64.urlsafe_b64decode(raw)
+            if name in ("base64.b32decode", "base64.b85decode", "base64.a85decode"):
+                return getattr(base64, name[7:])(raw)
+            if name in ("bytes.fromhex", "bytearray.fromhex", "binascii.unhexlify"):
+                return bytes.fromhex(raw.decode("ascii"))
+            if name == "zlib.decompress":  # con tope: un comprimido chico puede expandirse a gigas
+                return zlib.decompressobj().decompress(raw, MAX_BYTES)
+            if name == "exec" or name == "compile":
+                return v
+        except (ValueError, binascii.Error, zlib.error, UnicodeDecodeError):
+            pass
+        return None
+
+
+def analyze(source, label="", layer=0):
+    """{'findings': [{id, line, code}], 'hosts': [...]} para un texto de Python."""
+    text = source.decode("utf-8", "replace") if isinstance(source, bytes) else source
+    try:
+        code = Code(ast.parse(text.replace("\0", "")))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return {"findings": [], "hosts": [], "error": "no se pudo interpretar el código (¿Python 2 o dañado?)"}
+    lines, found, extra = text.splitlines(), {}, []
+
+    def add(kind, node):
+        row = getattr(node, "lineno", 0)
+        found.setdefault(kind, {"id": kind, "line": row, "file": label, "code": redact(lines[row - 1].strip()[:300])[:160] if 0 < row <= len(lines) else ""})
+
+    calls = code.calls
+
+    def named(names):
+        return next((n for name, n in calls if name in names), None)
+
+    def method(*names):
+        return next((n for name, n in calls if name.rsplit(".", 1)[-1] in names and "." in name), None)
+
+    def texts(rx):
+        return next((n for t, n in code.texts if rx.search(t)), None)
+
+    net = "socket" in code.imports
+    dial, serve = net and method("connect", "connect_ex", "create_connection"), net and method("bind", "create_server")
+    send = named(SEND) or (dial and method("sendall", "send", "sendto")) or \
+        next((n for name, n in calls if name == "urllib.request.urlopen" and (len(n.args) > 1 or any(k.arg == "data" for k in n.keywords))), None)
+    run = named(RUN)
+    get = named(DOWNLOAD)
+
+    # Consola controlada por la red: la entrada y la salida pasan a ser el socket
+    pipe = next((n for name, n in calls if name in RUN and any(k.arg == "stdin" and not self_pipe(code, k.value) for k in n.keywords)), None)
+    tie = named({"os.dup2", "pty.spawn"}) or pipe
+    if (dial or serve) and tie:
+        add("consola_inversa", tie)
+    elif net and method("recv", "recvfrom", "makefile"):
+        order = next((n for name, n in calls if name in RUN | {"exec", "eval"} and n.args and not isinstance(n.args[0], (ast.Constant, ast.List, ast.Tuple))), None)
+        if order:
+            add("ordenes_remotas", order)
+
+    for name, n in calls:
+        if name in EVAL and n.args:
+            if code.uses(n, DECODERS):
+                add("codigo_oculto", n)
+            if code.uses(n, DOWNLOAD):
+                add("descarga_y_ejecuta", n)
+            hidden = code.value(n.args[0])
+            if hidden and layer < MAX_LAYERS and name != "compile":
+                extra.append(analyze(hidden, f"{label} (capa {layer + 1} oculta)".strip(), layer + 1))
+        elif name in RUN and code.uses(n, DOWNLOAD):
+            add("descarga_y_ejecuta", n)
+    if get and run and method("chmod"):
+        add("descarga_y_ejecuta", get)
+
+    secret = texts(SECRETS)
+    if secret:
+        add("robo_y_envio" if send else "lee_credenciales", secret)
+
+    walk = named({"os.walk", "os.scandir", "os.listdir", "glob.glob", "glob.iglob"}) or method("rglob", "iterdir")
+    cipher = method("encrypt", "encryptor", "encrypt_and_digest") or (code.xor[0] if code.xor else None)
+    write = method("write_bytes") or next((n for name, n in calls if name in ("open", "io.open") and any(
+        isinstance(a, ast.Constant) and str(a.value) in ("wb", "r+b", "rb+", "wb+") for a in [*n.args[1:], *(k.value for k in n.keywords)])), None)
+    if walk and cipher and write and (named({"os.remove", "os.unlink", "os.rename", "os.replace"}) or method("rename", "unlink", "with_suffix") or texts(LOCKED)):
+        add("cifrado_masivo", cipher)
+
+    keys = named({"pynput.keyboard.Listener", "keyboard.hook", "keyboard.on_press", "keyboard.read_event", "keyboard.record", "evdev.InputDevice"}) or texts(KEYS) or \
+        method("Listener", "GetAsyncKeyState", "SetWindowsHookExA", "SetWindowsHookExW")
+    if keys and ({"pynput", "keyboard", "evdev", "ctypes"} & code.imports or texts(KEYS)):
+        add("registra_teclas", keys)
+    screen = named({"PIL.ImageGrab.grab", "pyautogui.screenshot", "mss.mss", "cv2.VideoCapture", "sounddevice.rec"})
+    if screen and send:
+        add("espia_pantalla", screen)
+
+    startup = texts(PERSIST)
+    if startup and (run or method("write", "write_text", "SetValueEx") or named({"winreg.SetValueEx", "shutil.copy", "shutil.copyfile"})):
+        add("persistencia", startup)
+    memory = texts(MEMORY) or method("VirtualAlloc", "VirtualAllocEx", "WriteProcessMemory", "CreateRemoteThread", "RtlMoveMemory", "memfd_create", "mprotect", "ptrace")
+    if memory and ("ctypes" in code.imports or method("memfd_create")):
+        add("inyecta_memoria", memory)
+
+    scan = next((n for name, n in calls if net and name.rsplit(".", 1)[-1] in ("connect_ex", "connect", "create_connection")
+                 and (id(n) in code.looped or name.endswith("connect_ex")) and named({"range"})), None) or named({"scapy.all.sr1", "scapy.all.sr", "scapy.all.sniff"})
+    if scan:
+        add("escanea_red", scan)
+    brute = next((n for name, n in calls if id(n) in code.looped and (name.endswith(".connect") and "paramiko" in code.imports or name.endswith(".login") and "ftplib" in code.imports)), None)
+    if brute:
+        add("fuerza_bruta", brute)
+    for name, n in calls:
+        if name == "shutil.rmtree" and n.args:
+            a = n.args[0]
+            whole = code.value(a) in ("/", "~", "C:\\", "/home") or (isinstance(a, ast.Call) and (
+                code.name(a.func) == "pathlib.Path.home" or code.name(a.func) == "os.path.expanduser" and a.args and code.value(a.args[0]) == "~"))
+            if whole:
+                add("borrado_masivo", n)
+    if texts(VM) or named({"sys.gettrace"}):
+        add("evita_analisis", texts(VM) or named({"sys.gettrace"}))
+    if texts(CHANNEL):
+        add("canal_encubierto", texts(CHANNEL))
+
+    hosts = {}
+    for t, _ in code.texts:
+        t = t.strip()
+        try:
+            hosts[str(ipaddress.ip_address(t))] = 1
+        except ValueError:
+            m = re.match(r"https?://", t, re.I) and HOST.match(t)
+            if m:
+                hosts[redact(m[0].split("@")[-1])[:120]] = 1
+    for e in extra:
+        for f in e["findings"]:
+            found.setdefault(f["id"], f)
+        hosts.update(dict.fromkeys(e["hosts"], 1))
+    return {"findings": list(found.values()), "hosts": list(hosts)[:20]}
+
+
+def self_pipe(code, node):
+    """stdin=PIPE, DEVNULL, None o un archivo común: no es una consola de red."""
+    names = {code.name(n) for n in code.expand(node) if isinstance(n, (ast.Name, ast.Attribute, ast.Call))} | {
+        code.name(n.func) for n in code.expand(node) if isinstance(n, ast.Call)}
+    return not any(x.startswith("socket.") or x.endswith(".fileno") for x in names)
+
+
+def inspect(argv, cwd="", stdin="", local=Path):
+    """Informe del script que corre un proceso de Python. local() traduce rutas de Windows vistas desde WSL."""
+    kind, what = target(argv)
+    out = {"kind": kind, "path": "", "sha256": "", "size": 0, "findings": [], "hosts": [], "tokens": [], "error": ""}
+    try:
+        if kind == "-c":
+            source = what.encode("utf-8", "replace")
+        else:
+            if kind == "-m":
+                out["path"] = f"módulo {what}"
+                base = local(cwd) / what.replace(".", "/") if cwd else None
+                path = next((p for p in (Path(f"{base}.py"), Path(base, "__main__.py")) if p.is_file()), None) if base else None
+                if not path:
+                    return out  # módulo instalado: no es código suelto
+            elif kind == "entrada":
+                if not stdin.startswith("/") or stdin.startswith("/dev/"):
+                    out["kind"] = "tubería" if stdin.startswith("pipe:") else "interactivo"
+                    return out
+                path = Path(stdin)
+            else:
+                full = what if re.match(r"^(/|[A-Za-z]:[\\/]|\\\\)", what) else os.path.join(cwd, what) if cwd else ""
+                if not full:
+                    return {**out, "path": what, "error": "ruta relativa: no se sabe desde qué carpeta se ejecutó"}
+                path = local(full)
+                if path.is_dir():
+                    path = path / "__main__.py"
+            out["path"] = str(path)
+            source = read(path)
+    except (OSError, ValueError) as e:
+        out["error"] = f"no se pudo leer: {getattr(e, 'strerror', None) or e}"
+        if isinstance(e, FileNotFoundError):  # se borró apenas arrancó, o la ruta estaba mal escrita
+            out.update(path=out["path"] or what, findings=[{"id": "ya_no_existe", "line": 0, "file": "", "code": ""}])
+        return out
+    out.update(sha256=hashlib.sha256(source).hexdigest(), size=len(source), tokens=find(source.decode("utf-8", "replace"), "código del script", code=True))
+    result = analyze(source)
+    out.update(findings=result["findings"], hosts=result["hosts"], error=result.get("error", ""))
+    # Módulos propios al lado del script: es fácil esconder ahí la parte peligrosa
+    if kind != "-c" and not result.get("error"):
+        folder, names = Path(out["path"]).parent, re.findall(rb"^\s*(?:import|from)\s+(\w+)", source, re.M)
+        for name in list(dict.fromkeys(n.decode() for n in names))[:MAX_MODULES * 4]:
+            module = folder / f"{name}.py"
+            if module.is_file() and MAX_MODULES > len(out.setdefault("modules", [])):
+                out["modules"].append(module.name)
+                try:
+                    more = analyze(read(module), module.name)
+                except OSError:
+                    continue
+                known = {f["id"] for f in out["findings"]}
+                out["findings"] += [f for f in more["findings"] if f["id"] not in known]
+                out["hosts"] = list(dict.fromkeys(out["hosts"] + more["hosts"]))[:20]
+    return out

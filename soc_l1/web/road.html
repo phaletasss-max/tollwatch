@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SOC: carretera</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/road.css">
+</head>
+<body class="road">
+<header>
+  <strong class="brand">SOC <span>carretera</span></strong>
+  <div id="sources"></div>
+  <button id="pause" aria-pressed="false">Pausar</button>
+  <button id="theme">De día</button>
+  <a class="btn" href="/config">Configurar</a>
+  <a class="btn" id="to-panel" href="/">Panel completo</a>
+</header>
+<div id="stage">
+  <canvas id="road" role="img" aria-label="Carretera animada: cada vehículo es un movimiento de red o del equipo. El registro de abajo tiene la misma información en texto."></canvas>
+  <div id="banner" role="alert" hidden></div>
+  <div id="tip" hidden></div>
+</div>
+<div id="counts" role="group" aria-label="Filtrar el registro por resultado"></div>
+<div class="below">
+  <section id="log" aria-label="Registro">
+    <table><thead><tr><th>Hora</th><th>Resultado</th><th>Qué era</th><th>Sentido</th><th>Con quién</th><th class="num">Veces</th></tr></thead><tbody></tbody></table>
+    <p id="empty">Todavía no pasó nada con este filtro.</p>
+  </section>
+  <aside id="side"></aside>
+</div>
+<script src="/forensics.js"></script>
+<script src="/road.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+.config header { align-items: center; padding: 0 14px; gap: 6px 14px; }
+.config header .btn { margin: 6px 0; }
+#saved { margin-left: auto; color: var(--ok); font-size: 13px; } #saved.bad { color: var(--critica); }
+.config main { display: block; overflow: auto; padding: 18px 20px 60px; }
+.config main > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
+.config h1 { font-size: 20px; margin: 0 auto 4px; } .config h2 { font-size: 15px; margin: 26px auto 8px; }
+.config main > p { color: var(--dim); margin-top: 0; }
+.config table { background: var(--panel); border: 1px solid var(--line); }
+.config th { position: static; } .config td { padding: 7px 10px; white-space: normal; overflow-wrap: anywhere; }
+.config tbody tr { cursor: default; }
+.config td:last-child { text-align: right; white-space: nowrap; }
+.config td button + button { margin-left: 6px; }
+.config select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; max-width: 100%; }
+.switch { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.switch input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--accent); } .switch small { display: block; color: var(--dim); font-size: 13px; }
+.add { display: grid; grid-template-columns: 1.3fr 1.1fr 1fr 1.5fr 1.6fr auto; gap: 10px; align-items: end; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.add.nodir { grid-template-columns: 2fr 1fr 1.5fr 1.6fr auto; }
+.add label { display: grid; gap: 4px; font-size: 13px; color: var(--dim); min-width: 0; } .add input, .add select { color: var(--text); font-size: 14px; width: 100%; padding: 6px 8px; }
+.add .error { grid-column: 1 / -1; color: var(--critica); margin: 0; } .add .error:empty { display: none; }
+.state { display: inline-flex; align-items: center; gap: 6px; } .allow { color: var(--ok); }
+.find { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; } .find input { flex: 1 1 260px; padding: 7px 10px; }
+.lv { display: inline-flex; align-items: center; gap: 8px; } .was { color: var(--dim); font-size: 12.5px; }
+tr.off td { color: var(--dim); }
+.sla { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; } .sla label { display: grid; gap: 5px; } .sla input { padding: 7px 10px; }
+.none { padding: 18px; }
+@media (max-width: 760px) {
+  .config header { padding: 8px 10px 0; } .config .brand { padding: 0; } #saved { position: fixed; bottom: 12px; left: 12px; right: 12px; margin: 0; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; z-index: 5; } #saved:empty { display: none; } .config main { padding: 14px 10px 40px; }
+  .add, .add.nodir { grid-template-columns: 1fr 1fr; } .add button { grid-column: 1 / -1; } .add input, .add select, .find input { font-size: 16px; }
+  .config table, .config tbody { display: block; } .config thead { display: none; }
+  .config tr { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .config td { display: block; border: 0; padding: 0; max-width: 100%; } .config td:first-child { flex: 0 0 100%; font-weight: 600; } .config td:last-child { margin-left: auto; }
+}

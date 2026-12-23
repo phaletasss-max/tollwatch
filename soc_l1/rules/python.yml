@@ -1,0 +1,217 @@
+# Scripts de Python: qué hace el código que se está ejecutando (soc_l1/scripts.py lo lee, no lo ejecuta) y cómo se comporta el proceso.
+# De cada script se genera una sola alerta: la de mayor nivel. Los demás indicadores quedan en la evidencia.
+title: Consola inversa escrita en Python
+id: c7d12fb7-0e52-5213-94f2-d690743e4911
+description: El script conecta la entrada y la salida de una consola a la red. Quien esté del otro lado controla el equipo.
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: consola_inversa}
+  condition: sel
+falsepositives: [Pruebas de seguridad y laboratorios]
+tags: [attack.execution, attack.command-and-control, attack.t1059.006, attack.t1071]
+soc: {key: PY-001, level: 15, group: [Script], title: "Consola inversa en Python: {ScriptName}"}
+---
+title: Python ejecuta órdenes que recibe por la red
+id: aa3d5221-ced9-5760-b74e-5c47934c396d
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: ordenes_remotas}
+  condition: sel
+falsepositives: [Servidores de automatización propios]
+tags: [attack.execution, attack.command-and-control, attack.t1059.006, attack.t1071]
+soc: {key: PY-002, level: 13, group: [Script], title: "{ScriptName} ejecuta órdenes que llegan por la red"}
+---
+title: Python ejecuta código oculto
+id: 293736c2-b471-569c-8121-2ad7a3e0a359
+description: El script decodifica un texto (Base64, hexadecimal, comprimido) y lo ejecuta. El SOC intenta abrir hasta cuatro capas.
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: codigo_oculto}
+  condition: sel
+falsepositives: [Programas comerciales ofuscados]
+tags: [attack.defense-evasion, attack.execution, attack.t1027, attack.t1140, attack.t1059.006]
+soc: {key: PY-003, level: 13, group: [Script], title: "{ScriptName} ejecuta código oculto"}
+---
+title: Python descarga y ejecuta código
+id: accbbc2a-de6c-5f42-97ad-bcd3d71adad0
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: descarga_y_ejecuta}
+  condition: sel
+falsepositives: [Instaladores]
+tags: [attack.execution, attack.command-and-control, attack.t1059.006, attack.t1105]
+soc: {key: PY-004, level: 13, group: [Script], title: "{ScriptName} descarga y ejecuta código"}
+---
+title: Python lee credenciales y las envía
+id: 26092858-6ec4-538a-aae9-abcc35f0b638
+description: El mismo script nombra archivos con claves o contraseñas y manda datos por la red.
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: robo_y_envio}
+  condition: sel
+falsepositives: [Copias de seguridad propias]
+tags: [attack.credential-access, attack.exfiltration, attack.t1552.001, attack.t1041]
+soc: {key: PY-005, level: 14, group: [Script], title: "{ScriptName} lee credenciales y envía datos"}
+---
+title: Python lee archivos de credenciales
+id: 59080427-ec14-532f-a8a6-592c6d6399dc
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: lee_credenciales}
+  condition: sel
+falsepositives: [Herramientas de administración]
+tags: [attack.credential-access, attack.t1552.001]
+soc: {key: PY-006, level: 9, group: [Script], title: "{ScriptName} accede a archivos de credenciales"}
+---
+title: Python cifra archivos en masa
+id: efb8052d-f1a2-5345-a2fd-871bae2f1ac3
+description: Recorre carpetas, cifra, escribe y renombra o borra el original. Es el patrón de un secuestro de archivos (ransomware).
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: cifrado_masivo}
+  condition: sel
+falsepositives: [Programas de copia de seguridad cifrada]
+tags: [attack.impact, attack.t1486]
+soc: {key: PY-007, level: 15, group: [Script], title: "{ScriptName} cifra archivos en masa"}
+---
+title: Python registra las teclas
+id: ef6a1793-4a78-5842-9726-c7e56c06c5d3
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: registra_teclas}
+  condition: sel
+falsepositives: [Atajos de teclado y juegos propios]
+tags: [attack.credential-access, attack.collection, attack.t1056.001]
+soc: {key: PY-008, level: 13, group: [Script], title: "{ScriptName} registra lo que se escribe en el teclado"}
+---
+title: Python captura la pantalla o la cámara y envía datos
+id: fb37f1c0-8e3b-539b-a21b-79c506c428f2
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: espia_pantalla}
+  condition: sel
+tags: [attack.collection, attack.t1113]
+soc: {key: PY-009, level: 12, group: [Script], title: "{ScriptName} captura pantalla o cámara y envía datos"}
+---
+title: Python escribe en un punto de arranque automático
+id: dd1bab94-fec1-5722-b754-a3a9b5b12a53
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: persistencia}
+  condition: sel
+falsepositives: [Instaladores y configuradores propios]
+tags: [attack.persistence, attack.t1546.004, attack.t1053.003, attack.t1547.001]
+soc: {key: PY-010, level: 11, group: [Script], title: "{ScriptName} modifica el arranque automático"}
+---
+title: Python carga código en memoria o en otro proceso
+id: efbe7892-8604-5c31-a714-d56cb9caf278
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: inyecta_memoria}
+  condition: sel
+tags: [attack.defense-evasion, attack.privilege-escalation, attack.t1055]
+soc: {key: PY-011, level: 14, group: [Script], title: "{ScriptName} inyecta código en memoria"}
+---
+title: Python escanea la red
+id: 2889bbf9-4bf4-586b-b8fa-d42aee6e49f1
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: escanea_red}
+  condition: sel
+falsepositives: [Diagnóstico de red propio]
+tags: [attack.discovery, attack.t1046]
+soc: {key: PY-012, level: 9, playbook: SCAN, group: [Script], title: "{ScriptName} escanea puertos"}
+---
+title: Python prueba contraseñas
+id: 744534b4-8990-54c7-8b13-230c30b31e21
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: fuerza_bruta}
+  condition: sel
+falsepositives: [Administración de varios servidores]
+tags: [attack.credential-access, attack.t1110]
+soc: {key: PY-013, level: 11, group: [Script], title: "{ScriptName} prueba accesos en serie"}
+---
+title: Python borra una carpeta personal o el disco
+id: a1b3b8cd-dfea-5fe2-a9e8-9fb2acceea54
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: borrado_masivo}
+  condition: sel
+tags: [attack.impact, attack.t1485]
+soc: {key: PY-014, level: 14, group: [Script], title: "{ScriptName} borra carpetas completas del usuario"}
+---
+title: Python recibe su código por una tubería
+id: d3455fb1-3aa7-56c9-a719-a1027d51219a
+description: No hay archivo que revisar. Es común al programar, y también en «curl … | python3».
+logsource: {category: script_execution}
+detection:
+  sel: {ScriptKind: tubería}
+  condition: sel
+falsepositives: [Tareas de desarrollo y editores]
+soc: {key: PY-015, level: 3, group: [ParentName], title: "Python ejecutó código recibido por una tubería, desde {ParentName}"}
+---
+title: Python usa un canal habitual para sacar datos
+id: a9bad091-733c-59d0-830e-16e9c7894e8e
+description: El código contiene direcciones de webhooks, bots, túneles o servicios de texto que suelen usarse para recibir datos robados.
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: canal_encubierto}
+  condition: sel
+falsepositives: [Bots y notificaciones propias]
+tags: [attack.exfiltration, attack.t1567]
+soc: {key: PY-016, level: 8, group: [Script], title: "{ScriptName} usa un canal habitual para sacar datos"}
+---
+title: Python intenta detectar si lo están analizando
+id: 37b2fa68-2b26-5c99-b9d9-6202d752ec42
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: evita_analisis}
+  condition: sel
+tags: [attack.defense-evasion, attack.t1497.001]
+soc: {key: PY-017, level: 7, group: [Script], title: "{ScriptName} comprueba si lo están analizando"}
+---
+title: El script desapareció al arrancar
+id: fe379424-ee09-50c0-b42a-a1e494a46039
+description: Python arrancó un archivo que ya no estaba cuando el SOC quiso leerlo. Hay programas maliciosos que se borran así; también pasa si la ruta estaba mal escrita.
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: ya_no_existe}
+  condition: sel
+falsepositives: [Rutas mal escritas, scripts temporales de otros programas]
+tags: [attack.defense-evasion, attack.t1070.004]
+soc: {key: PY-018, level: 6, group: [Script], title: "{ScriptName} desapareció antes de poder revisarlo"}
+---
+title: Python conectado a un puerto poco común de Internet
+id: bee57547-4a9b-51b6-8fbe-6ab9b0336ad2
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', Scope: publica, ProcessName|re|i: '^(python|pypy)[\d.]*w?(\.exe)?$'}
+  common: {RemotePort: [22, 53, 80, 443, 465, 587, 993, 3306, 5432, 6379, 8080, 8443, 27017]}
+  condition: sel and not common
+falsepositives: [Servicios con puertos propios]
+tags: [attack.command-and-control, attack.t1571]
+soc: {key: PY-020, level: 8, group: [RemoteIp, RemotePort], title: "Python se conectó a un puerto poco común: {Remote}:{RemotePort}"}
+---
+title: Consola controlada desde la red
+id: f8a1f7cb-7659-5930-b8cc-f25c5f11fd9e
+description: Un intérprete tiene su entrada y su salida conectadas a otra máquina por TCP. No depende del código, así que sirve aunque esté ofuscado.
+logsource: {category: process_behavior}
+detection:
+  sel: {Behavior: consola_en_red}
+  condition: sel
+falsepositives: [Servicios lanzados por xinetd o activación por socket]
+tags: [attack.execution, attack.command-and-control, attack.t1059, attack.t1071]
+soc: {key: PY-021, level: 15, playbook: SCRIPT, group: [RemoteIp, RemotePort], title: "Consola controlada desde la red: {ProcessName} ↔ {RemoteIp}:{RemotePort}"}
+---
+title: Aviso pedido en la configuración
+id: cd4446e1-41c8-56c1-ad53-6bbb276bfada
+description: Coincide con un puerto, una IP o un programa que marcaste como «avisar» en Configuración. El nivel es el que elegiste ahí.
+tags: [attack.command-and-control, attack.t1571]
+soc: {key: POL-001, builtin: politica, level: 8, playbook: POL, group: [Policy, ProcessName, RemoteIp], title: "{Policy}: {Subject}"}
+---
+title: Puerto abierto sin permiso
+id: 8358a528-c8ed-5941-b090-bdefbbe365cb
+description: Con «avisar de todo puerto no permitido» activado, un programa acepta conexiones de la red en un puerto que no está en tu lista.
+tags: [attack.command-and-control, attack.t1571]
+soc: {key: POL-002, builtin: puerto_no_permitido, level: 8, playbook: POL, group: [ProcessName, LocalPort], title: "Puerto {LocalPort} abierto sin permiso: {ProcessName}"}

@@ -1,0 +1,285 @@
+# Registros de eventos de Windows y de autenticación de Linux.
+title: Fallo de acceso por SSH
+id: b3adeb31-8405-54e6-b2c3-faae8dee039e
+name: ssh_fallo
+logsource: {service: sshd}
+detection:
+  words: [Failed password for, Invalid user, authentication failure, 'maximum authentication attempts exceeded']
+  condition: words
+tags: [attack.credential-access, attack.t1110]
+soc: {key: AUTH-001, level: 5, playbook: AUTH, group: [SourceIp], title: "Fallo de acceso SSH desde {SourceIp}"}
+---
+title: Fuerza bruta por SSH
+id: bbad4ed8-1a52-5adb-9104-11c0d14a9b55
+correlation:
+  type: event_count
+  rules: [ssh_fallo]
+  group-by: [SourceIp]
+  timespan: 5m
+  condition: {gte: 8}
+  generate: true
+tags: [attack.credential-access, attack.t1110.001]
+soc: {key: AUTH-002, level: 13, playbook: AUTH, title: "Fuerza bruta SSH desde {SourceIp}: {Count} fallos en 5 min"}
+---
+title: Prueba de muchos usuarios por SSH
+id: 0ea0ea7c-31e3-5c80-92a5-d437acc8a195
+correlation:
+  type: value_count
+  rules: [ssh_fallo]
+  group-by: [SourceIp]
+  timespan: 10m
+  condition: {gte: 5, field: User}
+  generate: true
+tags: [attack.credential-access, attack.t1110.003]
+soc: {key: AUTH-003, level: 13, playbook: AUTH, title: "{SourceIp} probó {Count} usuarios distintos por SSH"}
+---
+title: Acceso correcto por SSH con contraseña
+id: f5f9d36a-d684-5890-bc73-a7f77993f5a7
+logsource: {service: sshd}
+detection:
+  words: [Accepted password for, Accepted keyboard-interactive]
+  condition: words
+falsepositives: [Administración propia]
+tags: [attack.initial-access, attack.lateral-movement, attack.t1078, attack.t1021.004]
+soc: {key: AUTH-004, level: 8, playbook: AUTH, group: [User, SourceIp], title: "{User} entró por SSH con contraseña desde {SourceIp}"}
+---
+title: Acceso correcto por SSH con clave
+id: 05cbb502-65c5-5dff-ba49-a99928c7aa8c
+logsource: {service: sshd}
+detection:
+  words: [Accepted publickey for]
+  condition: words
+tags: [attack.lateral-movement, attack.t1021.004]
+soc: {key: AUTH-005, level: 3, playbook: AUTH, group: [User, SourceIp], title: "{User} entró por SSH con clave desde {SourceIp}"}
+---
+title: Acceso de root por SSH
+id: 60ae646f-975f-5ec8-bf7e-b1e6679b0132
+logsource: {service: sshd}
+detection:
+  words: [Accepted password for root, Accepted publickey for root]
+  condition: words
+tags: [attack.privilege-escalation, attack.t1078.003]
+soc: {key: AUTH-006, level: 13, playbook: AUTH, group: [SourceIp], title: "root entró por SSH desde {SourceIp}"}
+---
+title: Contraseña incorrecta en sudo
+id: f32a481d-b298-5c76-9398-88807ea0bad1
+name: sudo_fallo
+logsource: {service: sudo}
+detection:
+  words: ['incorrect password attempt', 'pam_unix(sudo:auth): authentication failure']
+  condition: words
+falsepositives: [Error de tipeo]
+tags: [attack.privilege-escalation, attack.t1548.003]
+soc: {key: AUTH-010, level: 5, playbook: AUTH, group: [Provider], title: "Contraseña incorrecta en sudo"}
+---
+title: Muchos fallos de sudo
+id: bd25db35-2ce5-5119-b034-6a27b8dea144
+correlation:
+  type: event_count
+  rules: [sudo_fallo]
+  timespan: 10m
+  condition: {gte: 5}
+  generate: true
+tags: [attack.privilege-escalation, attack.credential-access, attack.t1548.003, attack.t1110]
+soc: {key: AUTH-011, level: 11, playbook: AUTH, group: [Provider], title: "{Count} fallos de sudo en 10 min"}
+---
+title: Usuario sin permiso intenta usar sudo
+id: fc32476a-e530-5f1b-a491-19e297f212b0
+logsource: {service: sudo}
+detection:
+  words: ['NOT in sudoers', 'user is not allowed to']
+  condition: words
+tags: [attack.privilege-escalation, attack.t1548.003]
+soc: {key: AUTH-012, level: 11, playbook: AUTH, title: "Un usuario sin permiso intentó usar sudo"}
+---
+title: sudo abre una consola de root
+id: 8faf7298-e96c-52ab-8855-ac86685d5b6a
+logsource: {service: sudo}
+detection:
+  root: {Message|contains: 'USER=root'}
+  shell: {Message|re|i: 'COMMAND=(/usr)?/bin/(ba|z|da|fi)?sh\s*$|COMMAND=(/usr)?/bin/su(\s|$)'}
+  condition: root and shell
+falsepositives: [Administración propia]
+tags: [attack.privilege-escalation, attack.t1548.003]
+soc: {key: AUTH-013, level: 6, playbook: AUTH, group: [Provider], title: "Se abrió una consola de root con sudo"}
+---
+title: Usuario o grupo creado en Linux
+id: b461d66d-712c-5b6f-85e4-449a7528e9be
+logsource: {service: useradd}
+detection:
+  words: ['new user:', 'new group:', 'to group ', 'password changed for']
+  condition: words
+falsepositives: [Instalación de paquetes]
+tags: [attack.persistence, attack.t1136.001, attack.t1098]
+soc: {key: AUTH-014, level: 9, playbook: AUTH, title: "Cambio de cuentas en Linux: {Message}"}
+---
+title: Fallo de acceso en OpenSSH de Windows
+id: ee8144d7-bae5-590e-9631-193feeb81b2e
+name: winssh_fallo
+logsource: {product: windows, service: openssh}
+detection:
+  sel: {EventID: 4, payload|contains: [Failed password for, Invalid user]}
+  condition: sel
+tags: [attack.credential-access, attack.t1110]
+soc: {key: AUTH-020, level: 6, playbook: AUTH, group: [SourceIp], title: "Fallo de acceso SSH a Windows desde {SourceIp}"}
+---
+title: Fuerza bruta contra OpenSSH de Windows
+id: 6edb18b4-5347-5b06-9841-a1af892705e7
+correlation:
+  type: event_count
+  rules: [winssh_fallo]
+  group-by: [SourceIp]
+  timespan: 5m
+  condition: {gte: 8}
+  generate: true
+tags: [attack.credential-access, attack.t1110.001]
+soc: {key: AUTH-021, level: 13, playbook: AUTH, title: "Fuerza bruta SSH contra Windows desde {SourceIp}: {Count} fallos en 5 min"}
+---
+title: Acceso correcto al servidor SSH de Windows con contraseña
+id: 9abedb02-c023-5d37-b786-98a357878307
+logsource: {product: windows, service: openssh}
+detection:
+  sel: {EventID: 4, payload|contains: [Accepted password for, Accepted keyboard-interactive]}
+  condition: sel
+tags: [attack.lateral-movement, attack.t1021.004]
+soc: {key: AUTH-022, level: 8, playbook: AUTH, group: [User, SourceIp], title: "{User} entró por SSH a Windows con contraseña desde {SourceIp}"}
+---
+title: Acceso correcto al servidor SSH de Windows con clave
+id: 09e30843-63f7-51a1-a92c-c88a14e9bf1a
+logsource: {product: windows, service: openssh}
+detection:
+  sel: {EventID: 4, payload|contains: Accepted publickey for}
+  condition: sel
+falsepositives: [Automatizaciones y administración propias]
+tags: [attack.lateral-movement, attack.t1021.004]
+soc: {key: AUTH-023, level: 4, playbook: AUTH, group: [User, SourceIp], title: "{User} entró por SSH a Windows con clave desde {SourceIp}"}
+---
+title: Sesión de Escritorio remoto desde otro equipo
+id: e1702462-b299-544c-8a16-18e0907a4da2
+logsource: {product: windows, service: terminalservices-localsessionmanager}
+detection:
+  sel: {EventID: [21, 25]}
+  local: {Address: [LOCAL, '127.0.0.1', '::1', '', null]}
+  condition: sel and not local
+falsepositives: [Acceso remoto propio]
+tags: [attack.lateral-movement, attack.t1021.001]
+soc: {key: AUTH-030, level: 11, playbook: AUTH, group: [User, Address], title: "Sesión de Escritorio remoto de {User} desde {Address}"}
+---
+title: Autenticación de Escritorio remoto desde la red
+id: 6e098d82-9bf6-5038-836a-c8c185f41295
+logsource: {product: windows, service: terminalservices-remoteconnectionmanager}
+detection:
+  sel: {EventID: 1149, Param1|exists: true}
+  condition: sel
+description: Un equipo superó la autenticación de red de Escritorio remoto.
+tags: [attack.lateral-movement, attack.initial-access, attack.t1021.001]
+soc: {key: AUTH-031, level: 10, playbook: AUTH, group: [Param1, Param3], title: "Escritorio remoto autenticado: {Param1} desde {Param3}"}
+---
+title: Antivirus detectó una amenaza
+id: 8282bc9c-663e-54a8-81b9-c8091cc7ef03
+logsource: {product: windows, service: windefend}
+detection:
+  sel: {EventID: [1006, 1015, 1116]}
+  condition: sel
+tags: [attack.execution, attack.t1204]
+soc: {key: AV-001, level: 13, playbook: AV, group: ['Threat Name', Path], title: "Defender detectó {Threat Name}"}
+---
+title: El antivirus no pudo eliminar una amenaza
+id: 293ddbcc-936a-50b0-b2a5-217db1dde673
+logsource: {product: windows, service: windefend}
+detection:
+  sel: {EventID: [1118, 1119]}
+  condition: sel
+tags: [attack.execution, attack.t1204]
+soc: {key: AV-002, level: 15, playbook: AV, group: ['Threat Name', Path], title: "Defender no pudo limpiar una amenaza"}
+---
+title: Protección del antivirus desactivada
+id: aedd212c-48ac-511a-b7e6-2e8ac154b2fc
+logsource: {product: windows, service: windefend}
+detection:
+  sel: {EventID: [5001, 5010, 5012]}
+  condition: sel
+falsepositives: [Instalación de otro antivirus]
+tags: [attack.defense-evasion, attack.t1562.001]
+soc: {key: AV-003, level: 14, playbook: AV, group: [EventID], title: "Se desactivó una protección de Defender (evento {EventID})"}
+---
+title: Exclusión agregada al antivirus
+id: 8de4d4d0-93e8-5e59-b3e5-f7597e57b6c9
+description: Los archivos en una exclusión no se analizan.
+logsource: {product: windows, service: windefend}
+detection:
+  sel: {EventID: 5007, New Value|contains: '\Exclusions\'}
+  condition: sel
+falsepositives: [Exclusiones de carpetas de desarrollo]
+tags: [attack.defense-evasion, attack.t1562.001]
+soc: {key: AV-004, level: 12, playbook: AV, group: [New Value], title: "Nueva exclusión de Defender: {New Value}"}
+---
+title: Defender bloqueó un cambio por protección contra alteraciones
+id: 666cb5a2-16d4-554b-91df-fbe907b4cf78
+logsource: {product: windows, service: windefend}
+detection:
+  sel: {EventID: 5013}
+  condition: sel
+tags: [attack.defense-evasion, attack.t1562.001]
+soc: {key: AV-005, level: 8, playbook: AV, group: [EventID], title: "Alguien intentó cambiar Defender y fue bloqueado"}
+---
+title: Servicio nuevo en Windows fuera de las carpetas protegidas
+description: Los servicios y controladores ubicados en carpetas donde solo escribe un administrador no se informan.
+id: 674753ce-094d-5bea-b023-a09b598aace3
+logsource: {product: windows, service: system}
+detection:
+  sel: {EventID: 7045}
+  safe: {ImagePath|re|i: '^"?(\\\?\?\\)?(C:|%SystemDrive%)?\\?(%SystemRoot%|SystemRoot|Windows|system32|Program Files( \(x86\))?|%ProgramFiles%|ProgramData\\Microsoft\\Windows Defender)\\'}
+  condition: sel and not safe
+falsepositives: [Instalación de programas]
+tags: [attack.persistence, attack.t1543.003]
+soc: {key: SIS-001, level: 8, playbook: PERS, group: [ServiceName], title: "Servicio nuevo en Windows: {ServiceName}"}
+---
+title: Servicio nuevo con ruta sospechosa
+id: e737d8a5-1198-5a53-84e5-2315659293b6
+logsource: {product: windows, service: system}
+detection:
+  sel: {EventID: 7045}
+  bad: {ImagePath|contains: [powershell, '%COMSPEC%', 'cmd /c', 'cmd.exe /c', '\Temp\', '\Users\Public\', '\ADMIN$\', PSEXESVC, '\\127.0.0.1\']}
+  condition: sel and bad
+tags: [attack.persistence, attack.execution, attack.t1543.003, attack.t1569.002]
+soc: {key: SIS-002, level: 14, playbook: PERS, group: [ServiceName], title: "Servicio sospechoso en Windows: {ServiceName}"}
+---
+title: Registro de eventos borrado
+id: bdc8ab2d-fe41-56b1-8071-6ca0937ce5a5
+logsource: {product: windows, service: system}
+detection:
+  sel: {EventID: 104}
+  condition: sel
+tags: [attack.defense-evasion, attack.t1070.001]
+soc: {key: SIS-003, level: 13, playbook: LOG, group: [Channel], title: "Se borró un registro de eventos de Windows"}
+---
+title: Tarea programada registrada
+id: dd96e9c1-e2a7-54bb-9305-ca1d868484ab
+logsource: {product: windows, service: taskscheduler}
+detection:
+  sel: {EventID: 106}
+  condition: sel
+falsepositives: [Actualizadores]
+tags: [attack.persistence, attack.t1053.005]
+soc: {key: SIS-004, level: 6, playbook: PERS, group: [TaskName], title: "Tarea programada nueva: {TaskName}"}
+---
+title: Regla de firewall que permite conexiones entrantes
+id: 382e789a-0c5f-51a2-9a4c-4b3b167a4080
+logsource: {product: windows, service: firewall-as}
+detection:
+  sel: {EventID: [2004, 2071, 2097], Direction: '1', Action: '3'}
+  safe: {ApplicationPath|re|i: '^(C:|%SystemDrive%)\\(Program Files|Windows\\)'}
+  condition: sel and not safe
+falsepositives: [Instalación de programas y juegos]
+tags: [attack.defense-evasion, attack.t1562.004]
+soc: {key: SIS-005, level: 6, playbook: LOG, group: [RuleName], title: "El firewall permite entradas nuevas: {RuleName}"}
+---
+title: Reglas de firewall eliminadas por completo
+id: be495f8e-a3a3-5f61-8d86-602984193e9a
+logsource: {product: windows, service: firewall-as}
+detection:
+  sel: {EventID: 2033}
+  condition: sel
+tags: [attack.defense-evasion, attack.t1562.004]
+soc: {key: SIS-006, level: 13, playbook: LOG, group: [EventID], title: "Se eliminaron todas las reglas del firewall"}

@@ -1,0 +1,174 @@
+# Procesos de Linux y macOS del usuario actual. Sin `product` valen para ambos.
+title: Consola inversa
+id: 0f41cb56-4202-5048-8f6e-d87fca3074eb
+description: Un intérprete redirige su entrada y salida a una conexión de red, así otro equipo lo controla.
+logsource: {category: process_creation}
+detection:
+  tcp: {CommandLine|contains: ['/dev/tcp/', '/dev/udp/']}
+  nc: {CommandLine|re|i: '\b(nc|ncat|netcat)(\.\w+)?\s.*(-e|-c|--exec|--sh-exec)\s'}
+  fifo: {CommandLine|contains|all: [mkfifo, 'nc ', /bin/]}
+  code: {CommandLine|contains|all: [socket, connect], CommandLine|re|i: 'subprocess|pty\.spawn|exec\w*\(|os\.dup2|/bin/(ba)?sh'}
+  socat: {CommandLine|re|i: 'socat\s.*exec:'}
+  condition: 1 of them
+falsepositives: [Pruebas de seguridad y laboratorios]
+tags: [attack.execution, attack.command-and-control, attack.t1059.004, attack.t1071]
+soc: {key: NIX-001, level: 15, title: "Posible consola inversa con {ProcessName}"}
+---
+title: Descarga canalizada a un intérprete
+id: 9c0494c2-cf3b-50c2-b7f2-8a0395ae5849
+logsource: {category: process_creation}
+detection:
+  cmd: {CommandLine|re|i: '(curl|wget|fetch)\s[^|;]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python|perl|ruby|node)|(ba|z)?sh\s+(-c\s+)?["'']?(<\(|\$\()\s*(curl|wget)'}
+  condition: cmd
+falsepositives: [Instaladores oficiales que usan este método]
+tags: [attack.execution, attack.command-and-control, attack.t1059.004, attack.t1105]
+soc: {key: NIX-002, level: 9, title: "{ProcessName} descarga y ejecuta un script directamente"}
+---
+title: Programa ejecutado desde una carpeta temporal
+id: 2d1e9856-7536-59fd-af26-a4cac35beed1
+logsource: {category: process_creation}
+detection:
+  img: {Image|startswith: [/tmp/, /var/tmp/, /dev/shm/, /private/tmp/, /run/user/]}
+  mount: {Image|startswith: [/tmp/.mount_]}
+  condition: img and not mount
+falsepositives: [Compilaciones, pruebas, instaladores]
+tags: [attack.execution, attack.defense-evasion, attack.t1204, attack.t1036.005]
+soc: {key: NIX-003, level: 8, group: [Image], title: "{ProcessName} se ejecuta desde una carpeta temporal"}
+---
+title: Ejecutable borrado mientras sigue en marcha
+id: 72a42d12-f66a-5b2f-bfdf-cfa0601d48fa
+description: El archivo del programa ya no existe en disco. Es una forma de ocultarse, aunque también pasa al actualizar paquetes.
+logsource: {category: process_creation, product: linux}
+detection:
+  gone: {Image|endswith: ' (deleted)'}
+  temp: {Image|contains: [/tmp/, /dev/shm/, 'memfd:']}
+  condition: gone and temp
+tags: [attack.defense-evasion, attack.t1070.004]
+soc: {key: NIX-004, level: 13, group: [Image], title: "{ProcessName} sigue en marcha con su archivo borrado"}
+---
+title: Texto Base64 decodificado hacia un intérprete
+id: 84815305-cfe5-5925-8d4a-4199a40fe051
+logsource: {category: process_creation}
+detection:
+  cmd: {CommandLine|re|i: 'base64\s+(-d|--decode|-D)\b.*\|\s*(ba|z|da)?sh\b|openssl\s+(enc|base64)\s.*-d.*\|\s*(ba|z)?sh\b'}
+  py: {CommandLine|contains|all: [python, b64decode, exec]}
+  condition: 1 of them
+tags: [attack.defense-evasion, attack.execution, attack.t1140, attack.t1027]
+soc: {key: NIX-005, level: 13, title: "{ProcessName} ejecuta contenido Base64 oculto"}
+---
+title: Lectura de claves privadas o archivos de credenciales
+id: 7198bb8c-1b3b-5ed2-8f53-6c7cc2dfd0d0
+logsource: {category: process_creation}
+detection:
+  tool: {ProcessName: [cat, less, more, cp, scp, tar, zip, curl, base64, xxd, strings, grep, find, rsync]}
+  secret: {CommandLine|contains: [.ssh/id_, .aws/credentials, .config/gcloud, .kube/config, .docker/config.json, .netrc, .git-credentials, .gnupg/private, /etc/shadow, 'Login Data', logins.json, wallet.dat]}
+  public: {CommandLine|contains: .pub}
+  condition: tool and secret and not public
+falsepositives: [Administración de claves propias]
+tags: [attack.credential-access, attack.t1552.001, attack.t1552.004]
+soc: {key: NIX-006, level: 10, title: "{ProcessName} accede a claves o credenciales"}
+---
+title: Búsqueda de binarios con permisos especiales
+id: 328a3969-6c23-54cb-a1eb-4d2ef7986b60
+logsource: {category: process_creation}
+detection:
+  find: {CommandLine|re|i: 'find\s.*-perm\s+[-/]?(-?u=s|-?g=s|[-/]?[46]000)'}
+  cap: {CommandLine|contains: 'getcap -r'}
+  condition: 1 of them
+falsepositives: [Auditorías de seguridad]
+tags: [attack.privilege-escalation, attack.discovery, attack.t1548.001]
+soc: {key: NIX-007, level: 11, title: "Búsqueda de vías para elevar privilegios con {ProcessName}"}
+---
+title: Borrado del historial o de registros
+id: 37dfcaad-a691-5434-8cdb-3c1afd10304a
+logsource: {category: process_creation}
+detection:
+  hist: {CommandLine|re|i: '(rm|shred|truncate|ln)\s.*\.(bash|zsh|python)_history'}
+  logs: {CommandLine|re|i: '(rm|shred|truncate)\s.*/var/log/|journalctl\s.*--vacuum-(size|time)=1'}
+  condition: 1 of them
+tags: [attack.defense-evasion, attack.t1070.002, attack.t1070.003]
+soc: {key: NIX-008, level: 12, title: "{ProcessName} borra historial o registros"}
+---
+title: Programa que se hace pasar por un hilo del núcleo
+id: 6a02ac15-4ccd-5bfc-93f5-f0e50923be26
+logsource: {category: process_creation, product: linux}
+detection:
+  name: {CommandLine|re: '^\[[\w/:.-]+\]$'}
+  path: {Image|startswith: /}
+  condition: name and path
+tags: [attack.defense-evasion, attack.t1036.004]
+soc: {key: NIX-009, level: 14, group: [Image], title: "{Image} se disfraza de proceso del núcleo"}
+---
+title: Edición de tareas programadas por comando
+id: 4cb1b5e3-a773-5443-b578-92d762971737
+logsource: {category: process_creation}
+detection:
+  cron: {ProcessName: crontab}
+  list: {CommandLine|contains: ' -l'}
+  at: {ProcessName: [at, batch]}
+  condition: (cron and not list) or at
+falsepositives: [Administración propia]
+tags: [attack.persistence, attack.t1053.003, attack.t1053.002]
+soc: {key: NIX-010, level: 7, playbook: PERS, title: "{ParentName} modificó tareas programadas"}
+---
+title: Servicio de usuario habilitado para el arranque
+id: da3f575b-415a-525e-bb58-87bab15f49bd
+logsource: {category: process_creation}
+detection:
+  systemd: {ProcessName: systemctl, CommandLine|contains: ' enable'}
+  launchd: {ProcessName: launchctl, CommandLine|contains: [' load', ' bootstrap', ' enable']}
+  condition: 1 of them
+falsepositives: [Instalación de servicios propios]
+tags: [attack.persistence, attack.t1543.001, attack.t1543.002]
+soc: {key: NIX-011, level: 7, playbook: PERS, title: "{ParentName} habilitó un servicio de arranque"}
+---
+title: Captura de tráfico de red
+id: 2eae5f81-1794-57ce-8ef3-527a10c8456f
+logsource: {category: process_creation}
+detection:
+  tool: {ProcessName: [tcpdump, tshark, dumpcap, wireshark, ettercap, bettercap, dsniff, tcpdump.exe, tshark.exe, dumpcap.exe, wireshark.exe]}
+  condition: tool
+falsepositives: [Diagnóstico de red a propósito]
+tags: [attack.credential-access, attack.discovery, attack.t1040]
+soc: {key: NIX-012, level: 7, group: [ProcessName], title: "{ProcessName} captura tráfico de red"}
+---
+title: Escáner o herramienta ofensiva en ejecución
+id: 4ef93344-a0b0-5b35-b676-4cb509a9ec3b
+logsource: {category: process_creation}
+detection:
+  tool: {ProcessName: [nmap, nmap.exe, masscan, masscan.exe, zmap, rustscan, hydra, medusa, john, hashcat, sqlmap, nikto, gobuster, ffuf, wfuzz, msfconsole, enum4linux]}
+  script: {CommandLine|re|i: '/(sqlmap|msfconsole|msfvenom|impacket-\w+|responder|crackmapexec|enum4linux|wpscan)(\.py|\.rb)?(\s|$)'}
+  condition: 1 of them
+falsepositives: [Uso autorizado en Kali y laboratorios]
+tags: [attack.discovery, attack.t1046]
+soc: {key: NIX-013, level: 7, playbook: SCAN, title: "Herramienta ofensiva en ejecución: {ProcessName}"}
+---
+title: Extracción de contraseñas del llavero de macOS
+id: 068ed0d2-48e4-5c51-be34-bad63aca3de9
+logsource: {category: process_creation, product: macos}
+detection:
+  sec: {ProcessName: security, CommandLine|contains: [dump-keychain, find-generic-password, find-internet-password, export]}
+  condition: sec
+falsepositives: [Herramientas de desarrollo que leen su propia credencial]
+tags: [attack.credential-access, attack.t1555.001]
+soc: {key: NIX-014, level: 11, title: "{ParentName} consulta el llavero de macOS"}
+---
+title: Ventana falsa de contraseña en macOS
+id: 7083fa0e-83d3-5f8a-9a3a-717c5389267e
+logsource: {category: process_creation, product: macos}
+detection:
+  osa: {ProcessName: osascript, CommandLine|contains|all: [display dialog, hidden answer]}
+  condition: osa
+tags: [attack.credential-access, attack.execution, attack.t1059.002]
+soc: {key: NIX-015, level: 14, title: "Posible ventana falsa de contraseña, lanzada por {ParentName}"}
+---
+title: Protección de descargas de macOS desactivada
+id: 27de1418-ac3c-5920-a5a0-54e6737fd19d
+logsource: {category: process_creation, product: macos}
+detection:
+  xattr: {ProcessName: xattr, CommandLine|contains: com.apple.quarantine}
+  spctl: {ProcessName: spctl, CommandLine|contains: [--master-disable, --global-disable]}
+  condition: 1 of them
+falsepositives: [Instalación de programas sin firmar]
+tags: [attack.defense-evasion, attack.t1562.001]
+soc: {key: NIX-016, level: 10, title: "{ParentName} desactivó la cuarentena de un archivo"}

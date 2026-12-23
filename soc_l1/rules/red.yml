@@ -1,0 +1,333 @@
+# Reglas de red: conexiones y puertos. Formato Sigma; ver docs/REGLAS.md.
+title: Conexión con una IP de una lista de amenazas
+id: 540f1675-7c95-5fa3-8b75-d61419b8d88c
+description: La IP remota figura en una lista de indicadores descargada con --update-iocs o en una lista propia.
+tags: [attack.command-and-control, attack.t1071]
+soc: {key: IOC-001, builtin: ioc_ip, level: 15, playbook: IOC, group: [ProcessName, RemoteIp], title: "Conexión con destino malicioso: {Remote} (lista {List})"}
+---
+title: Petición web a un destino de una lista de amenazas
+id: 008ca4e9-a971-569e-9182-7c72a13fe6a9
+description: El dominio o la IP de la petición figura en una lista de indicadores. Requiere la inspección HTTP.
+tags: [attack.command-and-control, attack.t1071.001]
+soc: {key: IOC-002, builtin: ioc_http, level: 15, playbook: IOC, group: [cs-host], title: "Petición a destino malicioso: {cs-host} (lista {List})"}
+---
+title: Conexiones periódicas de un programa sin firma válida
+id: 9d2ab6fc-fd33-50da-919b-b56aecb13686
+description: Contactos a intervalos muy regulares con el mismo destino, patrón típico de un implante que consulta a su servidor.
+falsepositives: [Clientes de sincronización, monitoreo y telemetría]
+tags: [attack.command-and-control, attack.t1071]
+soc: {key: RED-001, builtin: beacon, level: 11, playbook: BEACON, group: [ProcessName, RemoteIp], title: "Conexiones periódicas de {ProcessName} a {Remote}, cada ~{Interval} s"}
+---
+title: Conexiones periódicas de un programa firmado
+id: 4ecaad1d-7e88-5eea-bc87-4109d10c8cde
+description: Igual que RED-001, pero el programa tiene firma digital válida, así que casi siempre es legítimo.
+falsepositives: [Navegadores, chat, sincronización, telemetría]
+tags: [attack.command-and-control, attack.t1071]
+soc: {key: RED-002, builtin: beacon_firmado, level: 5, playbook: BEACON, group: [ProcessName, RemoteIp], title: "Conexiones periódicas de {ProcessName} a {Remote}, cada ~{Interval} s"}
+---
+title: Conexión entrante desde la red local
+id: 7323ff02-4a72-515a-9f7a-9553566f47c6
+name: entrante_lan
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'false', Scope: lan}
+  admin: {LocalPort: [22, 23, 135, 139, 445, 3389, 5900, 5901, 5985, 5986]}
+  condition: sel and not admin
+falsepositives: [Impresoras, celulares y otros equipos de la casa u oficina]
+tags: [attack.initial-access, attack.t1133]
+soc: {key: RED-010, level: 8, playbook: IN, group: [RemoteIp, LocalPort], title: "Conexión entrante de {Remote} a {ProcessName}, puerto {LocalPort}"}
+---
+title: Conexión entrante desde Internet
+id: ab8f6b62-d6b4-5789-8467-f99da1a11ec7
+name: entrante_internet
+description: Un equipo de Internet llegó a un puerto de este equipo. Implica que el puerto está expuesto.
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'false', Scope: publica}
+  admin: {LocalPort: [22, 23, 135, 139, 445, 3389, 5900, 5901, 5985, 5986]}
+  condition: sel and not admin
+falsepositives: [Programas P2P, juegos en línea]
+tags: [attack.initial-access, attack.t1133]
+soc: {key: RED-011, level: 12, playbook: IN, group: [RemoteIp, LocalPort], title: "Conexión entrante desde Internet: {Remote} al puerto {LocalPort}"}
+---
+title: Acceso remoto a un puerto de administración desde la red local
+id: f8e831a7-e305-5b96-a35a-02ac650badef
+name: entrante_admin_lan
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'false', Scope: lan, LocalPort: [22, 23, 135, 139, 445, 3389, 5900, 5901, 5985, 5986]}
+  condition: sel
+falsepositives: [Administración remota autorizada, carpetas compartidas]
+tags: [attack.lateral-movement, attack.t1021]
+soc: {key: RED-012, level: 12, playbook: IN, group: [RemoteIp, LocalPort], title: "Acceso de administración desde {Remote} al puerto {LocalPort}"}
+---
+title: Acceso remoto a un puerto de administración desde Internet
+id: a450df58-d107-5fed-bcc3-c7a390d63123
+name: entrante_admin_internet
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'false', Scope: publica, LocalPort: [22, 23, 135, 139, 445, 3389, 5900, 5901, 5985, 5986]}
+  condition: sel
+tags: [attack.initial-access, attack.lateral-movement, attack.t1133, attack.t1021]
+soc: {key: RED-013, level: 15, playbook: IN, group: [RemoteIp, LocalPort], title: "Internet llegó a un puerto de administración: {Remote} al {LocalPort}"}
+---
+title: Escaneo de puertos recibido
+id: b0590003-ce68-5946-8fe8-c3c36b536c80
+description: Un mismo equipo tocó varios puertos distintos en un minuto.
+correlation:
+  type: value_count
+  rules: [entrante_lan, entrante_internet, entrante_admin_lan, entrante_admin_internet]
+  group-by: [RemoteIp]
+  timespan: 1m
+  condition: {gte: 5, field: LocalPort}
+  generate: true
+tags: [attack.discovery, attack.t1046]
+soc: {key: RED-014, level: 12, playbook: SCAN, title: "Escaneo de puertos desde {Remote}: {Count} puertos en 1 min"}
+---
+title: Conexión saliente (base para correlaciones)
+id: 72d2304f-4ac6-5138-ba77-fb69d3adb561
+name: saliente
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', ProcessName|exists: true}
+  condition: sel
+soc: {key: RED-015, level: 0}
+---
+title: Escaneo de puertos emitido
+id: 8a515922-2d73-5871-b34a-746554d568d4
+description: Un programa de este equipo probó muchos puertos de un mismo destino en un minuto.
+falsepositives: [nmap u otras herramientas usadas a propósito]
+correlation:
+  type: value_count
+  rules: [saliente]
+  group-by: [ProcessName, RemoteIp]
+  timespan: 1m
+  condition: {gte: 10, field: RemotePort}
+tags: [attack.discovery, attack.t1046]
+soc: {key: RED-016, level: 13, playbook: SCAN, title: "{ProcessName} escanea puertos de {Remote}: {Count} en 1 min"}
+---
+title: Conexión saliente a servicio de administración en la red local
+id: 670aca3f-33b7-5071-b795-a13207552475
+name: saliente_admin
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', Scope: lan, RemotePort: [22, 23, 135, 139, 445, 3389, 5900, 5985, 5986]}
+  condition: sel
+soc: {key: RED-017, level: 0}
+---
+title: Recorrido de equipos de la red por puertos de administración
+id: 0c329f81-9fea-589d-bbfd-f383269e0765
+description: Un programa contactó a varios equipos de la red por SMB, RDP, SSH u otro servicio de administración.
+correlation:
+  type: value_count
+  rules: [saliente_admin]
+  group-by: [ProcessName, RemotePort]
+  timespan: 1m
+  condition: {gte: 5, field: RemoteIp}
+tags: [attack.discovery, attack.lateral-movement, attack.t1018, attack.t1021]
+soc: {key: RED-018, level: 14, playbook: SCAN, title: "{ProcessName} recorre la red por el puerto {RemotePort}: {Count} equipos"}
+---
+title: Salida a un puerto típico de herramientas de ataque
+id: c4e13631-062f-5968-80cb-8d7c4907f445
+description: Puertos por defecto de Metasploit, RAT conocidos y puertas traseras.
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', RemotePort: [1337, 1604, 4444, 4445, 5552, 6666, 7777, 12345, 31337, 54321]}
+  condition: sel
+falsepositives: [Servidores de desarrollo y juegos]
+tags: [attack.command-and-control, attack.t1571]
+soc: {key: RED-020, level: 13, group: [ProcessName, RemoteIp, RemotePort], title: "{ProcessName} usa el puerto {RemotePort}, típico de herramientas de ataque"}
+---
+title: Tráfico hacia la red Tor
+id: cfeb9984-092c-587d-891b-fef06cd75a8d
+logsource: {category: network_connection}
+detection:
+  port: {Initiated: 'true', Scope: publica, RemotePort: [9001, 9030, 9050, 9150]}
+  proc: {Initiated: 'true', ProcessName: [tor.exe, tor]}
+  condition: 1 of them
+falsepositives: [Uso voluntario de Tor Browser]
+tags: [attack.command-and-control, attack.t1090.003]
+soc: {key: RED-021, level: 9, title: "{ProcessName} se conecta a la red Tor"}
+---
+title: Conexión a un puerto de minería de criptomonedas
+id: 447855e6-aef7-5682-ac61-85e22e16b141
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', Scope: publica, RemotePort: [3333, 5555, 14433, 14444, 45560, 45700]}
+  condition: sel
+tags: [attack.impact, attack.t1496]
+soc: {key: RED-022, level: 11, title: "{ProcessName} usa un puerto de minería: {RemotePort}"}
+---
+title: Conexión IRC
+id: 5e4073d6-46ac-5ad7-9210-76e47868582a
+description: IRC todavía se usa para controlar redes de bots.
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', Scope: publica, RemotePort: [6660, 6665, 6667, 6668, 6669, 6697]}
+  condition: sel
+falsepositives: [Clientes de IRC]
+tags: [attack.command-and-control, attack.t1071]
+soc: {key: RED-023, level: 8, title: "{ProcessName} usa IRC hacia {Remote}"}
+---
+title: SMB hacia Internet
+id: 3b4a6b66-e30f-519a-a323-ffae28a0f9b4
+description: Un equipo no debería usar carpetas compartidas por Internet. Puede filtrar credenciales NTLM.
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', Scope: publica, RemotePort: [139, 445]}
+  condition: sel
+tags: [attack.exfiltration, attack.credential-access, attack.t1048]
+soc: {key: RED-024, level: 13, title: "{ProcessName} usa SMB hacia Internet: {Remote}"}
+---
+title: Escritorio remoto o SSH hacia Internet desde un programa inusual
+id: a62b1d4d-d54b-5c65-a4ba-a8be906de831
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', Scope: publica, RemotePort: [22, 3389, 5900]}
+  normal: {ProcessName: [ssh, ssh.exe, scp, scp.exe, sftp, sftp.exe, git, git.exe, mstsc.exe, putty.exe, winscp.exe, filezilla.exe, code.exe, Code.exe, xfreerdp, remmina]}
+  condition: sel and not normal
+tags: [attack.command-and-control, attack.lateral-movement, attack.t1021]
+soc: {key: RED-025, level: 9, title: "{ProcessName} usa administración remota hacia {Remote}:{RemotePort}"}
+---
+title: Correo saliente directo desde un programa que no es de correo
+id: f5637262-659b-5aaa-9706-7476526db453
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', Scope: publica, RemotePort: [25, 465, 587]}
+  normal: {ProcessName: [outlook.exe, olk.exe, thunderbird.exe, thunderbird, hxtsr.exe, Mail, evolution]}
+  condition: sel and not normal
+falsepositives: [Scripts de notificación]
+tags: [attack.exfiltration, attack.t1048]
+soc: {key: RED-026, level: 9, title: "{ProcessName} envía correo directamente a {Remote}"}
+---
+title: Herramienta del sistema de Windows conectada a la red
+id: 2bdad4ec-9802-5734-92bf-d8688a81374f
+description: Binarios de Windows que se abusan para descargar o ejecutar código y que rara vez necesitan red.
+logsource: {category: network_connection, product: windows}
+detection:
+  sel:
+    Initiated: 'true'
+    Image|endswith: ['\mshta.exe', '\rundll32.exe', '\regsvr32.exe', '\certutil.exe', '\bitsadmin.exe', '\wscript.exe', '\cscript.exe', '\installutil.exe', '\msbuild.exe', '\regasm.exe', '\regsvcs.exe', '\hh.exe', '\cmstp.exe', '\odbcconf.exe', '\msxsl.exe', '\wmic.exe']
+  condition: sel
+tags: [attack.defense-evasion, attack.t1218]
+soc: {key: RED-030, level: 13, title: "{ProcessName} (herramienta del sistema) se conectó a {Remote}"}
+---
+title: Intérprete de comandos conectado a Internet
+id: c09ec276-08e0-5a82-b1ea-7194b572a3fa
+logsource: {category: network_connection}
+detection:
+  sel: {Initiated: 'true', Scope: publica, ProcessName: [powershell.exe, pwsh.exe, cmd.exe, bash, sh, dash, zsh]}
+  condition: sel
+falsepositives: [Scripts de administración, instaladores]
+tags: [attack.execution, attack.t1059]
+soc: {key: RED-031, level: 7, title: "Intérprete {ProcessName} conectado a {Remote}"}
+---
+title: Netcat o socat conectado a la red
+id: dc1c4612-a999-5520-90e7-8f2593de523a
+logsource: {category: network_connection}
+detection:
+  sel: {ProcessName: [nc, nc.exe, ncat, ncat.exe, netcat, nc.traditional, nc.openbsd, socat, socat.exe]}
+  condition: sel
+tags: [attack.command-and-control, attack.t1105]
+soc: {key: RED-032, level: 12, title: "{ProcessName} conectado con {Remote}:{Port}"}
+---
+title: Programa de Office conectado a una IP sin nombre
+id: 639a9b99-83c1-5b05-8cf3-f9b7a817f828
+logsource: {category: network_connection, product: windows}
+detection:
+  sel: {Initiated: 'true', Scope: publica, ProcessName: [winword.exe, excel.exe, powerpnt.exe, onenote.exe, eqnedt32.exe], RemotePort: [80, 8080, 8000, 8888]}
+  condition: sel
+description: Office usa HTTPS; una salida por HTTP plano puede ser una macro o plantilla remota.
+tags: [attack.execution, attack.t1204.002]
+soc: {key: RED-033, level: 11, title: "{ProcessName} salió por HTTP a {Remote}"}
+---
+title: Programa ejecutado desde una carpeta temporal o de descargas con salida a la red
+id: 7302527c-4fe5-5fba-882f-75e9b61118ad
+logsource: {category: network_connection}
+detection:
+  sel:
+    Initiated: 'true'
+    Image|contains: ['\Temp\', '\Downloads\', '\Descargas\', '\Users\Public\', '\$Recycle.Bin\', '\Perflogs\']
+  unix: {Initiated: 'true', Image|startswith: [/tmp/, /var/tmp/, /dev/shm/]}
+  condition: 1 of them
+falsepositives: [Instaladores y actualizadores]
+tags: [attack.execution, attack.t1204]
+soc: {key: RED-034, level: 8, group: [Image], title: "{ProcessName} sale a la red desde una carpeta temporal o de descargas"}
+---
+title: Programa sin firma digital con salida a Internet
+id: 2d83458c-bbb4-548a-82d7-fc266455d471
+logsource: {category: network_connection, product: windows}
+detection:
+  sel: {Initiated: 'true', Scope: publica, SignatureStatus: unsigned}
+  condition: sel
+falsepositives: [Software libre y herramientas propias]
+tags: [attack.defense-evasion, attack.t1036]
+soc: {key: RED-035, level: 5, group: [Image], title: "{ProcessName} sale a Internet y no tiene firma digital"}
+---
+title: Programa con firma digital inválida y salida a Internet
+id: 0333fa25-0684-519d-917c-9a94d81ea72d
+description: La firma existe pero no valida; el archivo pudo haber sido modificado.
+logsource: {category: network_connection, product: windows}
+detection:
+  sel: {Initiated: 'true', Scope: publica, SignatureStatus: invalid}
+  condition: sel
+tags: [attack.defense-evasion, attack.t1036.001]
+soc: {key: RED-036, level: 10, group: [Image], title: "{ProcessName} sale a Internet con firma digital inválida"}
+---
+title: Servicio de túnel o exposición a Internet
+id: e7344a8b-f0a7-5dc7-b6b3-7b46f6155952
+logsource: {category: network_connection}
+detection:
+  proc: {ProcessName: [ngrok, ngrok.exe, cloudflared, cloudflared.exe, frpc, frpc.exe, chisel, chisel.exe, localtonet.exe, bore, bore.exe]}
+  host: {DestinationHostname|endswith: [.ngrok.io, .ngrok-free.app, .trycloudflare.com, .serveo.net, .localhost.run]}
+  condition: 1 of them
+falsepositives: [Desarrollo web con túneles propios]
+tags: [attack.command-and-control, attack.t1572]
+soc: {key: RED-037, level: 10, title: "{ProcessName} abrió un túnel hacia Internet"}
+---
+title: Herramienta de acceso remoto activa
+id: 1c95d093-2de5-56d0-aa4c-43a17b5012e7
+description: Son legítimas, pero también las preferidas en estafas de soporte técnico.
+logsource: {category: network_connection}
+detection:
+  sel: {ProcessName|startswith: [anydesk, teamviewer, rustdesk, screenconnect, atera, splashtop, supremo, ammyy, ultraviewer, remotepc, logmein]}
+  scope: {Scope: publica}
+  condition: sel and scope
+falsepositives: [Soporte técnico autorizado]
+tags: [attack.command-and-control, attack.t1219]
+soc: {key: RED-038, level: 7, group: [ProcessName], title: "Herramienta de acceso remoto activa: {ProcessName}"}
+---
+title: Programa que acepta conexiones de la red
+id: f83e5426-4401-5340-9893-9eacc7f231f2
+logsource: {category: listening_port}
+detection:
+  sel: {Protocol: tcp, Scope: red, Owner: usuario}
+  bad: {LocalPort: [1337, 4444, 4445, 5552, 6666, 7777, 12345, 31337, 54321]}
+  shell: {ProcessName: [powershell.exe, pwsh.exe, cmd.exe, nc, nc.exe, ncat, ncat.exe, socat, bash, sh]}
+  condition: sel and not bad and not shell
+falsepositives: [Servidores de desarrollo, programas de sincronización]
+tags: [attack.command-and-control, attack.t1571]
+soc: {key: RED-040, level: 3, title: "{ProcessName} acepta conexiones de la red en el puerto {LocalPort}"}
+---
+title: Posible puerta trasera a la escucha
+id: cfe3b032-6ee3-5909-b6f9-291050083eeb
+description: Un intérprete o netcat escucha en un puerto, o se usa un puerto típico de herramientas de ataque.
+logsource: {category: listening_port}
+detection:
+  base: {Protocol: tcp, Owner: usuario}
+  bad: {LocalPort: [1337, 4444, 4445, 5552, 6666, 7777, 12345, 31337, 54321]}
+  shell: {ProcessName: [powershell.exe, pwsh.exe, cmd.exe, nc, nc.exe, ncat, ncat.exe, socat, bash, sh]}
+  condition: base and (bad or shell)
+tags: [attack.command-and-control, attack.persistence, attack.execution, attack.t1571, attack.t1059]
+soc: {key: RED-041, level: 13, title: "Posible puerta trasera: {ProcessName} escucha en el puerto {LocalPort}"}
+---
+title: Servidor web improvisado compartiendo archivos
+id: 0167cae4-679e-5ded-90a5-b47955d9a189
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: ['-m http.server', '-m SimpleHTTPServer', 'http-server ', 'php -S 0.0.0.0', 'ruby -run -e httpd', 'impacket-smbserver']}
+  local: {CommandLine|contains: ['127.0.0.1', localhost]}
+  condition: sel and not local
+falsepositives: [Desarrollo web]
+tags: [attack.exfiltration, attack.t1048]
+soc: {key: RED-042, level: 7, title: "Servidor de archivos improvisado: {ProcessName}"}

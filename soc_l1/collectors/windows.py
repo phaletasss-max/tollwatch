@@ -1,0 +1,159 @@
+"""Windows: lanza el agente PowerShell (nativo o desde WSL) y traduce sus eventos."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from ..net import clean_ip
+from .base import NO_PROC, Collector
+from .logs import ssh_fields
+from .files import registry_events
+
+STATES = {2: "LISTEN", 3: "SYN_SENT", 4: "SYN_RCVD", 5: "ESTABLISHED", 6: "FIN_WAIT1", 7: "FIN_WAIT2",
+          8: "CLOSE_WAIT", 9: "CLOSING", 10: "LAST_ACK", 11: "TIME_WAIT", 12: "DELETE_TCB"}
+CHANNELS = {"Microsoft-Windows-PowerShell/Operational": "powershell", "Microsoft-Windows-Windows Defender/Operational": "windefend",
+            "OpenSSH/Operational": "openssh", "System": "system", "Microsoft-Windows-TaskScheduler/Operational": "taskscheduler",
+            "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall": "firewall-as",
+            "Microsoft-Windows-TerminalServices-LocalSessionManager/Operational": "terminalservices-localsessionmanager",
+            "Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational": "terminalservices-remoteconnectionmanager"}
+AGENT = Path(__file__).resolve().parent.parent / "agent/windows_agent.ps1"
+
+
+def in_wsl():
+    try:
+        return "microsoft" in Path("/proc/version").read_text().lower()
+    except OSError:
+        return False
+
+
+def powershell():
+    """Ruta de powershell.exe, o None si este equipo no tiene Windows accesible."""
+    if os.name == "nt" or in_wsl():
+        found = shutil.which("powershell.exe")
+        fallback = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+        return found or (fallback if os.path.exists(fallback) else None)
+    return None
+
+
+def local_path(win_path):
+    """Ruta de Windows vista desde donde corre el SOC."""
+    if os.name == "nt":
+        return Path(win_path)
+    return Path(subprocess.check_output(["wslpath", "-u", win_path], text=True).strip())
+
+
+def seen_from_here(path):
+    """Como local_path, pero sin lanzar un proceso: C:\\x -> /mnt/c/x."""
+    text = str(path)
+    if os.name == "nt":
+        return Path(text)
+    drive = re.match(r"^([A-Za-z]):[\\/](.*)$", text, re.S)
+    if drive:
+        return Path(f"/mnt/{drive[1].lower()}", drive[2].replace("\\", "/"))
+    share = re.match(r"^\\\\wsl(?:\.localhost|\$)\\([^\\]+)\\(.*)$", text, re.S)
+    if share and share[1] == os.environ.get("WSL_DISTRO_NAME"):
+        return Path("/", share[2].replace("\\", "/"))
+    raise ValueError("ruta no accesible desde el SOC")
+
+
+class WindowsCollector(Collector):
+    def __init__(self, tracker, cfg, store, on_ready):
+        super().__init__("Windows", 5)
+        self.tracker, self.cfg, self.store, self.on_ready = tracker, cfg, store, on_ready
+        self.procs, self.proxy_clients, self.child = {}, {}, None
+
+    def tick(self):
+        script = str(AGENT) if os.name == "nt" else subprocess.check_output(["wslpath", "-w", str(AGENT)], text=True).strip()
+        self.procs, tail = {}, ""
+        self.child = subprocess.Popen(
+            [powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
+             "-Interval", str(self.cfg["interval"])],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
+            cwd=None if os.name == "nt" else "/mnt/c", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        for line in self.child.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                tail = line.strip() or tail
+                continue
+            self.handle(ev)
+        raise RuntimeError(f"el agente se detuvo: {tail or self.child.wait()}")
+
+    def handle(self, ev):
+        getattr(self, "on_" + ev["t"])(ev)
+
+    def on_hello(self, ev):
+        self.tracker.own_pids = {ev["pid"]}
+        self.status.update(ok=False, msg="cargando")
+        self.on_ready(ev["profile"], ev["appdata"], ev["programdata"], ev["documents"])
+
+    def on_error(self, ev):
+        self.status.update(ok=False, msg=ev["msg"])
+
+    def on_proc(self, ev):
+        p = {k: ev[k] or "" for k in ("name", "path", "cmd", "parent", "parent_path", "parent_cmd", "signer")}
+        p["owner"] = "usuario" if ev["mine"] else "sistema"
+        p.update(ppid=ev["ppid"], parent_id=(self.procs.get(ev["ppid"]) or {}).get("id"), local=seen_from_here)
+        self.procs[ev["pid"]] = p
+        if ev["ppid"] in self.tracker.own_pids:  # consola del propio agente
+            self.tracker.own_pids.add(ev["pid"])
+        self.tracker.process(p, ev["pid"], replay=ev["boot"])
+
+    def on_sig(self, ev):
+        for p in self.procs.values():
+            if p["path"] == ev["path"]:
+                p["signer"] = ev["signer"]
+        self.tracker.signed(ev["path"], ev["signer"])
+
+    def on_reg(self, ev):
+        for e in registry_events(self.store, ev["items"] or {}):
+            self.tracker.detector.event({**self.tracker.base("registry_set"), **e})
+
+    def on_log(self, ev):
+        """El agente reenvía las últimas 24 h al arrancar; el marcador evita contar dos veces."""
+        mark = "log:" + ev["channel"]
+        if ev["rec"] <= int(self.store.setting(mark) or 0):
+            return
+        self.store.set_setting(mark, ev["rec"])
+        if ev["pid"] in self.tracker.own_pids:
+            return
+        fields = {k: v for k, v in (ev["fields"] or {}).items() if v}
+        cat = "ps_script" if ev["id"] == 4104 else "log"
+        if fields.get("payload"):  # OpenSSH: el usuario y el origen vienen dentro del texto
+            fields.update(ssh_fields(fields["payload"]))
+        message = fields.get("payload") or "; ".join(f"{k}={v}" for k, v in fields.items())[:600]
+        self.tracker.detector.event({**self.tracker.base(cat), "_services": (CHANNELS[ev["channel"]],), **fields, "EventID": ev["id"],
+                                     "Provider": ev["provider"], "Channel": ev["channel"], "Message": message}, ev["ts"])
+
+    def on_snap(self, ev):
+        conns, listens, proxied = [], [], {}
+        for row in ev["tcp"] or []:
+            la, lp, ra, rp, st, pid = row.split("|")
+            la, ra, lp, rp, pid = clean_ip(la), clean_ip(ra), int(lp), int(rp), int(pid)
+            if st == "2":
+                listens.append(("tcp", la, lp, pid))
+                continue
+            conns.append(("tcp", la, lp, ra, rp, STATES.get(int(st), st), pid))
+            if rp == self.cfg["proxy_port"] and ra == "127.0.0.1" and pid > 4:
+                proxied[lp] = self.proc(pid)
+        for row in ev["udp"] or []:
+            la, lp, pid = row.split("|")
+            listens.append(("udp", clean_ip(la), int(lp), int(pid)))
+        self.proxy_clients = proxied
+        self.tracker.snapshot(conns, listens, self.proc)
+        live = set(ev["pids"])
+        self.procs = {k: v for k, v in self.procs.items() if k in live}
+        self.status.update(ok=True, msg="activo", last=time.time())
+
+    def proc(self, pid):
+        if pid == 4:
+            return {**NO_PROC, "name": "System", "owner": "sistema"}
+        return self.procs.get(pid, NO_PROC)
+
+    def stop(self):
+        super().stop()
+        if self.child and self.child.poll() is None:
+            self.child.terminate()

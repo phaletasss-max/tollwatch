@@ -1,0 +1,39 @@
+# Alertas del IDS Suricata, leídas de eve.json. Suricata usa 1 como la severidad más alta.
+title: Alerta de Suricata de severidad alta
+id: 07fa43bf-4729-5667-ae7c-684f40108802
+logsource: {category: suricata}
+detection:
+  sel: {AlertSeverity: 1}
+  condition: sel
+tags: [attack.command-and-control, attack.t1071]
+soc: {key: IDS-001, level: 13, title: "IDS: {Signature}"}
+---
+title: Alerta de Suricata de severidad media
+id: c28b645b-de98-5dd2-8f8d-7f9368f4f8bd
+logsource: {category: suricata}
+detection:
+  sel: {AlertSeverity: 2}
+  condition: sel
+tags: [attack.command-and-control, attack.t1071]
+soc: {key: IDS-002, level: 8, title: "IDS: {Signature}"}
+---
+title: Alerta de Suricata de severidad baja
+id: 17bd00ce-2826-5253-8b82-51b45ba68420
+logsource: {category: suricata}
+detection:
+  sel: {AlertSeverity|gte: 3}
+  condition: sel
+soc: {key: IDS-003, level: 4, title: "IDS: {Signature}"}
+---
+title: Muchas alertas del IDS desde un mismo origen
+id: c70ec7d7-f921-521a-974a-090372be06a2
+name: ids_rafaga
+correlation:
+  type: value_count
+  rules: [IDS-001, IDS-002]
+  group-by: [SourceIp]
+  timespan: 10m
+  condition: {gte: 5, field: Signature}
+  generate: true
+tags: [attack.discovery, attack.initial-access, attack.t1190, attack.t1046]
+soc: {key: IDS-004, level: 14, playbook: IDS, title: "{SourceIp} activó {Count} firmas distintas del IDS en 10 min"}

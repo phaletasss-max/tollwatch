@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SOC nivel 1</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <strong class="brand">SOC <span>nivel 1</span></strong>
+  <nav id="tabs">
+    <button data-tab="panel">Panel</button>
+    <button data-tab="alerts">Alertas <b id="n-alerts"></b></button>
+    <button data-tab="flows">Conexiones <b id="n-flows"></b></button>
+    <button data-tab="http">HTTP <b id="n-http"></b></button>
+    <button data-tab="ports">Puertos <b id="n-ports"></b></button>
+    <button data-tab="rules">Reglas <b id="n-rules"></b></button>
+  </nav>
+  <div id="sources"></div>
+</header>
+<div class="toolbar">
+  <div id="ranges" class="seg" role="group" aria-label="Período"></div>
+  <input id="filter" type="search" spellcheck="false" aria-label="Filtro">
+  <div id="chips"></div>
+  <span class="grow"></span>
+  <button id="pause" aria-pressed="false">Pausar</button>
+  <button id="theme">Tema claro</button>
+  <a class="btn" href="/carretera">Ver carretera</a>
+  <a class="btn" href="/config">Configurar</a>
+  <a class="btn" href="/api/export">Exportar JSON</a>
+  <button id="logout" hidden>Salir</button>
+</div>
+<div id="panel" hidden></div>
+<main>
+  <div id="list" tabindex="0"><table><thead></thead><tbody></tbody></table><p id="empty" hidden></p></div>
+  <aside id="detail" hidden></aside>
+</main>
+<div id="tip" role="status" hidden></div>
+<script src="/forensics.js"></script>
+<script src="/charts.js"></script>
+<script src="/app.js"></script>
+<script src="/panel.js"></script>
+</body>
+</html>

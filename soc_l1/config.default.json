@@ -1,0 +1,22 @@
+{
+  "web_port": 8900,
+  "road_port": 3054,
+  "proxy_port": 8890,
+  "lan_port": 8901,
+  "tls_cert": "",
+  "tls_key": "",
+  "interval": 2,
+  "retention_days": 14,
+  "reverse_dns": true,
+  "sla_minutes": { "critica": 15, "alta": 60, "media": 480, "baja": 1440 },
+  "logs": true,
+  "watch_files": [],
+  "rule_dirs": [],
+  "suricata_eve": "/var/log/suricata/eve.json",
+  "tls_passthrough": [
+    "(.+\\.)?windowsupdate\\.com:443",
+    "(.+\\.)?update\\.microsoft\\.com:443",
+    "(.+\\.)?login\\.microsoftonline\\.com:443",
+    "(.+\\.)?icloud\\.com:443"
+  ]
+}

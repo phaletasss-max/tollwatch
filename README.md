@@ -1,0 +1,166 @@
+# SOC-L1
+
+**Un SOC de nivel 1 para tu propia PC, sin permisos de administrador.** Vigila conexiones, procesos, archivos, registros
+y tráfico web de un usuario, aplica reglas en formato Sigma y muestra las alertas en un panel local.
+
+*English: a local, no-admin, level-1 SOC for a single machine, with a live "highway" view of its traffic. Sigma-format rules, ATT&CK matrix,
+triage workflow. Runs on Linux, WSL + Windows, Windows and macOS. The UI and docs are in Spanish.*
+
+![Carretera](docs/carretera.png)
+
+Toma ideas de Wazuh (niveles 0–15, vigilancia de archivos), Security Onion (alertas de Suricata), Elastic Security (procesos y
+su proceso padre) y OpenSearch Security Analytics (reglas Sigma). No incluye código ni reglas de esos proyectos, y no los
+reemplaza: ellos centralizan muchos equipos; esto mira uno solo, sin servidores ni instalación.
+
+## Inicio rápido
+
+| Sistema | Cómo |
+|---|---|
+| Windows (con o sin WSL) | Doble clic en `SOC.cmd` |
+| Linux, macOS, WSL, Android con Termux | `sh soc.sh` |
+| Celular, tablet u otra PC, solo para mirar | [Abrir el panel desde otro dispositivo](#abrir-el-panel-desde-otro-dispositivo) |
+| Probar con datos inventados | `python3 tools/demo.py` |
+
+La carretera queda en <http://127.0.0.1:3054> y el panel completo en <http://127.0.0.1:8900>. Solo necesita Python 3.9 o posterior y PyYAML, que se instala en `.venv` si falta.
+Para detenerlo, Ctrl+C o cerrar la ventana. No bloquea conexiones ni termina procesos: solo observa.
+
+| Otra acción | Comando |
+|---|---|
+| Descargar listas de IPs y dominios maliciosos | `./soc.sh --update-iocs` |
+| Validar las reglas | `./soc.sh --check-rules` |
+| No iniciar el proxy | `./soc.sh --sin-proxy` |
+| Pruebas | `./soc.sh test` |
+
+En Windows, los mismos argumentos van después de `SOC.cmd`.
+
+## La carretera
+
+Cada vehículo es algo que vio el SOC. Los que van a la derecha salen de tu equipo, los que van a la izquierda entran, y todos cruzan el control.
+Auto: conexión. Moto: petición web. Camión: programa, archivo o inicio de sesión.
+
+| Qué se ve | Resultado | Nivel de la regla |
+|---|---|---|
+| Sigue de largo con un tilde | Pasó: ninguna regla lo marcó | sin alerta |
+| Lleva un banderín azul | Pasó con aviso | 1–6 |
+| Aparece un asaltante | Sospechoso | 7–11 |
+| Choca contra una barrera | Amenaza | 12–14 |
+| Explota una bomba | Crítico | 15 |
+
+Todo queda en el registro de abajo, y un clic muestra el detalle. El nivel lo define cada regla: si la desactivás, o marcás una alerta como falso
+positivo, ese tráfico vuelve a pasar normal. **Un choque significa detectado, no bloqueado. Y «pasó» no garantiza que sea seguro.**
+
+## La ficha de cada vehículo
+
+Un clic en un auto, o en una alerta del panel, muestra:
+
+- **De dónde vino:** la cadena de programas que lo inició, con comando, carpeta, terminal y sesión SSH; o el equipo remoto que entró.
+- **Huellas digitales:** SHA-256 del programa y del script, clave SSH con la que entraron y certificado del sitio (con inspección HTTPS).
+- **Tokens:** tipo, dónde estaba y una huella para reconocerlo. El valor no se guarda.
+- **El otro equipo:** IP, nombre, dirección física si es de tu red, listas de amenazas, historial y otras alertas suyas.
+
+Desde ahí se puede permitir o vigilar ese puerto, IP o script.
+
+## Scripts de Python
+
+Cuando arranca un Python, el SOC lee el script sin ejecutarlo y busca comportamientos: consola inversa, código oculto (abre hasta cuatro capas),
+robo de claves, cifrado masivo, registro de teclas, persistencia, escaneo y otros. En Linux también detecta un intérprete conectado a la red
+aunque el código no se pueda leer. Para comprobarlo con scripts inofensivos, con el SOC abierto:
+
+```sh
+python3 tools/simulacro.py
+```
+
+## Abrir el panel desde otro dispositivo
+
+Por defecto solo se abre en la misma PC. Con `sh soc.sh --red` (o `SOC.cmd --red`) la ventana muestra una dirección `https://…:8901`, una clave y la
+huella del certificado. Abrí esa dirección desde un equipo de la misma red, compará la huella y entrá con la clave.
+
+- El navegador avisa que no conoce el certificado porque lo crea tu propio equipo. Si la huella no coincide, no sigas.
+- `--red --nueva-clave` cambia la clave. Quien la tenga puede ver y modificar las alertas: no la uses en redes ajenas.
+- Hace falta `openssl`, o un certificado propio en `tls_cert` y `tls_key`. El firewall puede pedir permiso de administrador.
+- Sin tocar el firewall, si ya entrás por SSH al equipo: `ssh -L 3054:127.0.0.1:3054 -L 8900:127.0.0.1:8900 usuario@equipo`.
+
+## Qué vigila
+
+Cada fuente se activa sola si existe y tu usuario puede leerla.
+
+| Fuente | Windows | Linux | macOS |
+|---|---|---|---|
+| Conexiones entrantes y salientes, y puertos abiertos | sí | sí | sí |
+| Procesos, comando y proceso padre | sí | sí | sí |
+| Firma digital de los programas | sí | no | no |
+| Archivos sensibles y arranque automático | sí, con registro | sí | sí |
+| Registros | Defender, PowerShell, SSH, Escritorio remoto, Sistema, Firewall | SSH, sudo, cuentas, cron | no |
+| Suricata (`suricata_eve`) | si es legible | si es legible | si es legible |
+| HTTP/HTTPS con mitmproxy | opcional | opcional | opcional |
+
+**Qué se probó:** Windows 11 con Kali en WSL, con datos reales; Alpine con Python 3.9 y sin `ss` ni `bash`, en un contenedor. macOS y Windows sin WSL solo
+tienen pruebas automáticas del código. Android y BSD (con `lsof`) están contemplados, pero nadie los probó todavía.
+
+Android 10 y posteriores no dejan ver las conexiones de otras apps sin root: ahí el SOC vigila solo Termux. En iPhone, iPad, televisores o
+consolas no se puede ejecutar; en los que tienen navegador se puede abrir el panel de otro equipo.
+
+## Reglas
+
+Trae 165 reglas propias en `soc_l1/rules/`. En la pestaña **Reglas** se consultan y se desactivan. Para agregar las tuyas, o reglas
+de la comunidad Sigma, copiá los `.yml` en la carpeta `rules` de los datos. Formato y ejemplos: [docs/REGLAS.md](docs/REGLAS.md).
+
+## Rutina de nivel 1
+
+1. En **Alertas**, empezar por las de mayor nivel y las que están fuera de plazo.
+2. Seguir «Qué revisar» y mirar la evidencia: proceso, firma, ruta, proceso padre, destino.
+3. Escribir una nota y decidir: *En curso*, escalar a N2 o N3, *Falso positivo* (silencia esa misma alerta) o *Cerrada*
+   (se reabre si reaparece después de una hora).
+4. Para escalar, **Exportar ticket** genera un `.md` con todo.
+
+- **Niveles:** baja 0–6, media 7–11, alta 12–14, crítica 15.
+- **Plazos:** crítica 15 min, alta 1 h, media 8 h, baja 24 h. Se cambian en `sla_minutes`.
+- **Índice de riesgo (0–100):** guía propia que combina las alertas abiertas; no es un estándar.
+- **Filtros:** `dir:in`, `proc:chrome`, `port:443`, `scope:publica`, `nivel:>=12`, `rule:/PROC|NIX/`, `!google` (excluir), `campo:=valor` (exacto).
+
+## Configuración
+
+En **Configurar** (<http://127.0.0.1:3054/config>) se eligen los puertos, IPs, dominios y programas permitidos o vigilados, el nivel de cada regla y los
+plazos. Se aplica al instante, también a las alertas abiertas. «Avisar de todo puerto abierto que no permití» deja el SOC en modo lista blanca.
+Si dos reglas coinciden gana «avisar», y permitir una IP no anula las listas de amenazas.
+
+El SOC detecta y avisa: no bloquea conexiones ni cierra programas.
+
+Para el resto, creá `config.json` junto a este archivo o en la carpeta de datos, solo con lo que quieras cambiar. Los valores por defecto están en
+[`soc_l1/config.default.json`](soc_l1/config.default.json). Ejemplo:
+
+```json
+{ "watch_files": ["~/Documentos/claves.kdbx"], "rule_dirs": ["~/sigma/rules/windows/process_creation"], "retention_days": 30 }
+```
+
+Los datos quedan en `~/.local/share/soc-l1` (Linux, WSL, macOS) o `%LOCALAPPDATA%\soc-l1` (Windows). La variable `SOC_DATA` cambia la
+carpeta. Los indicadores propios van en `iocs/local.txt`, uno por línea.
+
+## Inspección HTTPS (opcional)
+
+Requiere [mitmproxy](https://mitmproxy.org) donde corre el SOC. En Windows, con el SOC en marcha, ejecutá `HTTPS-activar.cmd`: instala el
+certificado de mitmproxy y un PAC **solo para tu usuario**, y Windows pide confirmación. `HTTPS-desactivar.cmd` revierte ambas cosas. En
+Linux y macOS hay que configurar a mano el proxy `127.0.0.1:8890` y el certificado.
+
+- Mientras esté activo, quien obtenga la clave privada de `~/.mitmproxy` podría descifrar tu tráfico. Desactivalo si no lo usás.
+- No se guardan cuerpos, cookies ni valores de contraseñas o tokens reconocidos por su nombre. Las URLs sí.
+- Los sitios que no toleren la inspección se agregan a `tls_passthrough`.
+
+## Límites
+
+- Consulta conexiones y procesos cada pocos segundos: lo que dure menos puede no verse.
+- El código de Python se analiza por patrones: una ofuscación a medida puede esquivarlo. En Windows no se leen los scripts lanzados con ruta relativa.
+- Sin admin no se leen el registro de seguridad de Windows, los intentos que bloquea el firewall ni procesos ajenos.
+- UDP: ve puertos abiertos, no destinos. El tráfico QUIC/HTTP3 no aparece en Conexiones.
+- El nombre de un equipo remoto sale del DNS inverso, que define el dueño de la IP: es una pista, no una prueba. `reverse_dns: false` lo apaga.
+- Un malware con permisos de administrador puede ocultarse. No reemplaza al antivirus.
+
+## Privacidad
+
+Salvo que uses `--red`, el panel solo escucha en `127.0.0.1`. Nada se envía afuera, salvo las consultas de DNS inverso y la descarga de listas cuando la pedís.
+La base guarda líneas de comando y URLs, que pueden incluir datos sensibles: no la compartas sin revisarla.
+
+## Licencia
+
+[MIT](LICENSE). Usalo solo en equipos propios o con autorización. MITRE ATT&CK® es una marca de The MITRE Corporation. Las listas de amenazas
+se descargan de sus autores (abuse.ch, Spamhaus, IPsum, Phishing Army) y conservan sus propios términos.
