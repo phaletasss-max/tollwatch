@@ -7,6 +7,7 @@ import ipaddress
 import os
 import re
 import stat
+import sys
 import time
 import zlib
 from pathlib import Path
@@ -14,7 +15,7 @@ from pathlib import Path
 from .tokens import find, redact
 
 PYTHON = re.compile(r"^(?:python|pypy)[\d.]*w?(?:\.exe)?$", re.I)
-MAX_BYTES, MAX_HASH, MAX_MODULES, MAX_FILES, MAX_LAYERS, MAX_HIDDEN, MAX_NODES = 500_000, 200_000_000, 20, 100, 4, 40, 400_000
+MAX_BYTES, MAX_HASH, MAX_FILES, MAX_IMPORTS, MAX_LAYERS, MAX_HIDDEN, MAX_NODES = 500_000, 50_000_000, 60, 2000, 4, 40, 400_000
 DECODERS = {"base64.b64decode", "base64.urlsafe_b64decode", "base64.standard_b64decode", "base64.b32decode", "base64.b85decode", "base64.a85decode",
             "zlib.decompress", "gzip.decompress", "bz2.decompress", "lzma.decompress", "marshal.loads", "bytes.fromhex", "bytearray.fromhex",
             "binascii.unhexlify", "binascii.a2b_base64", "codecs.decode"}
@@ -326,34 +327,63 @@ def self_pipe(code, node):
     return not any(x.startswith("socket.") or x.endswith(".fileno") for x in names)
 
 
-def local_modules(source, path, root):
-    """Archivos propios que importa: junto al script o dentro de sus paquetes. Sigue «import a.b», «from . import c» e import_module("d").
-    None si no se puede saber: el archivo se leyó en parte o no se puede interpretar."""
+def local_modules(source, path, root, listing):
+    """(archivos propios que importa, ¿son todos?). Sigue «import a.b», «from . import c» e import_module("d").
+    No son todos si el código decide en marcha qué cargar: entonces no se lo puede permitir por huella. Lanza ValueError si no se puede interpretar."""
     try:
         tree = ast.parse(source.decode("utf-8", "replace").replace("\0", ""))
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return None
-    wanted = []
+    except (SyntaxError, RecursionError, MemoryError) as e:
+        raise ValueError("no se puede interpretar") from e
+    wanted, complete = [], True
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
-            wanted += [(root, a.name) for a in n.names]
+            wanted += [(root, a.name, False) for a in n.names]
         elif isinstance(n, ast.ImportFrom):
             base = path.parents[min(n.level, len(path.parents)) - 1] if n.level else root
-            wanted += [(base, f"{n.module or ''}.{a.name}".strip(".")) for a in n.names] + [(base, n.module or "")]
-        elif isinstance(n, ast.Call) and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str) and \
-                (n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")) in ("__import__", "import_module", "run_path", "run_module"):
-            wanted.append((root, re.sub(r"\.py$", "", n.args[0].value.lstrip("./")).replace("/", ".")))
+            wanted += [(base, f"{n.module or ''}.{a.name}".strip("."), False) for a in n.names]
+        elif isinstance(n, ast.Call):
+            name = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+            arg = n.args[0] if n.args else None
+            text = arg.value if isinstance(arg, ast.Constant) and isinstance(arg.value, str) else None
+            if name in ("__import__", "import_module"):
+                complete &= text is not None and not text.startswith(".")
+                wanted.append((root, text or "", True))
+            elif name in ("run_path", "run_module", "spec_from_file_location", "SourceFileLoader", "load_source") or \
+                    (name in ("exec", "eval") and isinstance(n.func, ast.Name) and text is None):
+                complete = False
+        elif isinstance(n, ast.Attribute) and n.attr in ("path", "meta_path", "path_hooks") and getattr(n.value, "id", "") == "sys":
+            complete = False  # puede cambiar de dónde se importa
+
+    def names(folder):
+        if folder not in listing:
+            try:
+                listing[folder] = set(os.listdir(folder))
+            except OSError:
+                listing[folder] = set()
+        return listing[folder]
+
     out = {}
-    for base, dotted in wanted:
-        folder = base
+    for base, dotted, dynamic in wanted[:MAX_IMPORTS]:
+        folder, hit = base, False
         for part in dotted.split("."):
-            if not part.isidentifier():
+            here = names(folder)
+            files = [f for f in here if f.split(".")[0] == part and f.endswith((".py", ".pyc", ".so", ".pyd"))] if part else []
+            package = part in here
+            inside = [f for f in ("__init__.py", "__init__.pyc") if f in names(folder / part)] if package else []
+            out.update(dict.fromkeys([folder / f for f in files] + [folder / part / f for f in inside], 1))
+            hit = hit or bool(files or inside)
+            if not package:
                 break
-            for f in (folder / f"{part}.py", folder / part / "__init__.py", *folder.glob(f"{part}.*so"), *folder.glob(f"{part}.*pyd")):
-                if f.is_file():
-                    out[f] = 1
             folder = folder / part
-    return list(out)
+        if dynamic and not hit and dotted.split(".")[0] not in getattr(sys, "stdlib_module_names", ()):
+            complete = False
+    return list(out), complete and len(wanted) <= MAX_IMPORTS
+
+
+def failed(argv, error):
+    kind, what = target(argv)
+    return {"kind": kind, "path": what if kind == "archivo" else "", "sha256": "", "identity": "", "size": 0, "hosts": [], "tokens": [],
+            "error": f"el análisis falló: {type(error).__name__}", "findings": [{"id": "sin_revisar", "line": 0, "file": "", "code": ""}]}
 
 
 def inspect(argv, cwd="", stdin="", local=Path):
@@ -372,6 +402,7 @@ def inspect(argv, cwd="", stdin="", local=Path):
                 path = next((p for p in (Path(f"{base}.py"), Path(base, "__main__.py")) if p.is_file()), None) if base else None
                 if not path:
                     return out  # módulo instalado: no es código suelto
+                module_root, module_path = local(cwd), path
             elif kind == "entrada":
                 if not stdin.startswith("/") or stdin.startswith("/dev/"):
                     out["kind"] = "tubería" if stdin.startswith("pipe:") else "interactivo"
@@ -399,39 +430,43 @@ def inspect(argv, cwd="", stdin="", local=Path):
     out["identity"] = sha
     # Módulos propios al lado del script: es fácil esconder ahí la parte peligrosa
     if kind != "-c":
-        main = Path(out["path"])
-        root, parts = main.parent, [sha]
-        queue, seen = local_modules(source, main, root) if size <= len(source) else None, {main}
-        if queue is None:
-            queue, parts = [], []
+        main, parts, listing = Path(out["path"]), [sha], {}
+        root, queue, seen = main.parent, [], {main}
+        if kind == "-m":  # se importa desde la carpeta de trabajo, y antes corren los paquetes que lo contienen
+            root, main = module_root, module_path
+            seen = {main}
+            queue = [d / "__init__.py" for d in main.parents if d != root and root in d.parents and (d / "__init__.py").is_file()]
+
+        def follow(source, size, path):
+            """Agrega lo que importa. False si no se pudo recorrer todo."""
+            try:
+                more, complete = local_modules(source, path, root, listing)
+            except (ValueError, OSError):
+                return False
+            queue.extend(more)
+            return complete and size <= len(source)
+
+        whole = follow(source, size, main)
         while queue:
             module = queue.pop(0)
             if module in seen:
                 continue
             seen.add(module)
-            if len(seen) > MAX_FILES:
-                parts = []
-                break
-            try:
-                source, sha, size = read(module)
-            except OSError:
-                parts = []
+            if len(seen) > MAX_FILES or time.monotonic() > end:
+                whole, out["error"] = False, out["error"] or "tiene demasiados módulos propios para revisarlos todos"
                 break
             label = os.path.relpath(module, root)
-            if parts:
-                parts.append(f"{label}\0{sha}")
-            native = module.suffix != ".py"
-            more = [] if native else local_modules(source, module, root) if size <= len(source) else None
-            if more is None:
-                parts = None  # se sigue analizando, pero ya no se puede permitir por huella
-            queue += more or []
-            if len(out.setdefault("modules", [])) >= MAX_MODULES or time.monotonic() > end:
-                out["error"] = out["error"] or "tiene muchos módulos propios: solo se revisaron los primeros"
+            try:
+                source, sha, size = read(module)
+            except (OSError, ValueError):
+                whole, out["error"] = False, out["error"] or f"no se pudo leer el módulo {label}"
                 continue
-            out["modules"].append(label)
-            if native:
+            parts.append(f"{label}\0{sha}")
+            out.setdefault("modules", []).append(label)
+            if module.suffix != ".py":
                 out["error"] = out["error"] or f"usa el módulo compilado {label}, que no se puede leer"
                 continue
+            whole &= follow(source, size, module)
             more = analyze(source, label)
             if more.get("error") or size > len(source):
                 out["error"] = out["error"] or f"no se pudo revisar entero el módulo {label}"
@@ -440,9 +475,7 @@ def inspect(argv, cwd="", stdin="", local=Path):
             out["hosts"] = list(dict.fromkeys(out["hosts"] + more["hosts"]))[:20]
         # Lo que se permite es el script junto con sus módulos: cambiar cualquiera anula el permiso.
         # Si no se pudieron recorrer todos queda vacía y no se puede permitir por huella.
-        out["identity"] = "" if not parts else sha if len(parts) == 1 else hashlib.sha256("\n".join(parts).encode()).hexdigest()
-        if not parts:
-            out["error"] = out["error"] or "no se pudieron recorrer todos sus módulos"
+        out["identity"] = "" if not whole else parts[0] if len(parts) == 1 else hashlib.sha256("\n".join(parts).encode("utf-8", "replace")).hexdigest()
     if out["error"]:
         out["findings"].append({"id": "sin_revisar", "line": 0, "file": "", "code": ""})
     return out

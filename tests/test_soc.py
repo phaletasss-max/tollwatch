@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -392,6 +393,27 @@ class EvasionTest(Base):
         ids = {f["id"] for f in self.inspect(a=noise + PythonTest.SHELL)["findings"]}
         self.assertLessEqual({"consola_inversa", "sin_revisar"}, ids)
 
+    def test_carga_decidida_en_marcha_no_se_puede_permitir(self):
+        for code in ("import importlib\nimportlib.import_module(x)", "__import__('otro')", "import runpy\nrunpy.run_path('b.txt')", "exec(open('b.txt').read())",
+                     "import sys\nsys.path.insert(0, '/x')\nimport y"):
+            with self.subTest(code):
+                self.assertEqual(self.inspect(a=code)["identity"], "")
+        self.assertTrue(self.inspect(a="import json, os")["identity"])
+
+    def test_un_nombre_imposible_no_oculta_el_proceso(self):
+        self.assertIn("consola_inversa", {f["id"] for f in self.inspect(a=f"import {'a' * 300}.b\n" + PythonTest.SHELL)["findings"]})
+        t = self.tracker("linux")
+        with unittest.mock.patch.object(scripts, "inspect", side_effect=RuntimeError):
+            t.process({**NO_PROC, "name": "python3", "path": "/usr/bin/python3", "cmd": "python3 a.py", "argv": ["python3", "a.py"], "owner": "usuario"}, 60)
+        self.assertIn("PY-019", self.alerts())
+
+    def test_otros_fallos_de_ssh(self):
+        for m in ("error: PAM: Authentication failure for ana from 203.0.113.7", "Failed keyboard-interactive/pam for ana from 203.0.113.7 port 9 ssh2",
+                  "PAM 2 more authentication failures; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.7  user=ana"):
+            with self.subTest(m):
+                e = log_event("sshd", m)
+                self.assertEqual((e["SourceIp"], e["User"], self.fired("log", "linux", ("sshd",), **e)), ("203.0.113.7", "ana", {"AUTH-001"}))
+
     def test_modulos_en_paquetes_y_en_cadena(self):
         pkg = Path(self.tmp.name) / "pkg"
         pkg.mkdir()
@@ -402,7 +424,15 @@ class EvasionTest(Base):
         self.assertIn("consola_inversa", {f["id"] for f in r["findings"]})
         (pkg / "dos.py").write_text("x = 1")
         self.assertNotEqual(self.inspect(a="import pkg.uno")["identity"], r["identity"])
-        (Path(self.tmp.name) / "hondo.py").write_text("x = 1" + "0" * 9)
+        (pkg / "__init__.py").write_text(PythonTest.SHELL)
+        r = scripts.inspect(["python3", "-m", "pkg.uno"], self.tmp.name)
+        self.assertIn("consola_inversa", {f["id"] for f in r["findings"]})
+        (Path(self.tmp.name) / "hondo.py").write_text(PythonTest.SHELL)
+        (pkg / "uno.py").write_text("import hondo")
+        (pkg / "__init__.py").write_text("")
+        r = scripts.inspect(["python3", "-m", "pkg.uno"], self.tmp.name)
+        self.assertIn("consola_inversa", {f["id"] for f in r["findings"]})
+        self.assertTrue(r["identity"])
         self.assertEqual(self.inspect(a="x = 1")["identity"], self.inspect(a="x = 1")["sha256"])
 
     def test_solo_las_herramientas_del_soc_quedan_afuera(self):

@@ -150,7 +150,11 @@ class Tracker:
             return
         report = None
         if scripts.is_python(p["name"]):
-            report = scripts.inspect(p.pop("argv", None) or scripts.split_windows(p["cmd"]), p.get("cwd", ""), p.get("stdin", ""), p.get("local", Path))
+            argv = p.pop("argv", None) or scripts.split_windows(p["cmd"])
+            try:
+                report = scripts.inspect(argv, p.get("cwd", ""), p.get("stdin", ""), p.get("local", Path))
+            except Exception as e:  # un script armado para romper el análisis no puede ocultar el proceso: avisa PY-019
+                report = scripts.failed(argv, e)
         found = tokens.find(p["cmd"], "línea de comandos") + p.pop("env_tokens", []) + (report["tokens"] if report else [])
         p["cmd"] = tokens.redact(p["cmd"])[:1000]  # a la base no llega ningún valor secreto
         p["parent_cmd"] = tokens.redact(p["parent_cmd"])[:1000]

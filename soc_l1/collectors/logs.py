@@ -19,6 +19,8 @@ SSH = [re.compile(x, re.S) for x in (
     rf"^(?:Failed|Accepted|Postponed) \S+ for (?:invalid user )?(?P<user>.*) from {_IP}(?: port (?P<port>\d+))?(?: ssh2)?(?P<rest>: .*)?{_END}",
     rf"^(?:Invalid|Illegal) user (?P<user>.*) from {_IP}(?: port (?P<port>\d+))?{_END}",
     rf"^(?:error: )?maximum authentication attempts exceeded for (?:invalid user )?(?P<user>.*) from {_IP} port (?P<port>\d+) ssh2{_END}",
+    rf"^(?:error: )?PAM: Authentication failure for (?:illegal user |invalid user )?(?P<user>.*) from {_IP}{_END}",
+    rf"^PAM \d+ more authentication failures?; .*\brhost={_IP}(?:  user=(?P<user>\S+))?$",
     rf"^User (?P<user>.*) from {_IP} not allowed because [^\n]*$",
     rf"^(?:Connection (?:closed|reset) by|Disconnected from) (?:(?:authenticating |invalid )?user (?P<user>.*) )?{_IP} port (?P<port>\d+){_END}",
     rf"^Received disconnect from {_IP} port (?P<port>\d+):.*$",

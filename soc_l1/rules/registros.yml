@@ -4,7 +4,7 @@ id: b3adeb31-8405-54e6-b2c3-faae8dee039e
 name: ssh_fallo
 logsource: {service: sshd}
 detection:
-  start: {Message|re: '^(message repeated \d+ times: \[ )?(Failed password for |Invalid user |pam_unix\(sshd:auth\): authentication failure|(error: )?maximum authentication attempts exceeded )'}
+  start: {Message|re: '^(message repeated \d+ times: \[ )?(Failed (password|keyboard-interactive\S*) for |Invalid user |(error: )?PAM: Authentication failure for |PAM \d+ more authentication failures?; |pam_unix\(sshd:auth\): authentication failure|(error: )?maximum authentication attempts exceeded )'}
   condition: start
 tags: [attack.credential-access, attack.t1110]
 soc: {key: AUTH-001, level: 5, playbook: AUTH, group: [SourceIp], title: "Fallo de acceso SSH desde {SourceIp}"}
