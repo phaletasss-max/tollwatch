@@ -10,7 +10,7 @@ from .mitre import TECHNIQUES
 from .playbooks import DEFAULT, PLAYBOOKS
 from .policy import Policy
 from .sigma import severity
-from .tokens import redact
+from .tokens import redact, safe
 
 GROUPS = {"network_connection": ["ProcessName", "RemoteIp"], "process_creation": ["ProcessName", "ParentName"],
           "listening_port": ["ProcessName", "PortGroup"], "proxy": ["cs-host"], "file_event": ["TargetFilename"],
@@ -47,7 +47,7 @@ class Detector:
 
     def event(self, ev, ts=None, flow_id=None, http_id=None, replay=False, only=None):
         """replay: ya existía al arrancar, no cuenta para correlaciones. only: evaluar solo reglas que usan ese campo."""
-        ts = ts or time.time()
+        ts, ev = ts or time.time(), safe(ev)
         with self.lock:
             allowed, watched = self.policy.matching(ev)
             hits = [r for r in self.rules.match(ev) if r.key not in self.disabled and not (only and only not in r.fields) and not self.policy.mutes(r, allowed)]

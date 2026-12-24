@@ -20,12 +20,12 @@ SSH = [re.compile(x, re.S) for x in (
     rf"^(?:Invalid|Illegal) user (?P<user>.*) from {_IP}(?: port (?P<port>\d+))?{_END}",
     rf"^(?:error: )?maximum authentication attempts exceeded for (?:invalid user )?(?P<user>.*) from {_IP} port (?P<port>\d+) ssh2{_END}",
     rf"^(?:error: )?PAM: Authentication failure for (?:illegal user |invalid user )?(?P<user>.*) from {_IP}{_END}",
-    rf"^PAM \d+ more authentication failures?; .*\brhost={_IP}(?:  user=(?P<user>\S+))?$",
+    rf"^PAM \d+ more authentication failures?; logname=\S* uid=\d+ euid=\d+ tty=\S* ruser=\S* rhost={_IP}(?:\s+user=(?P<user>.*))?$",
     rf"^User (?P<user>.*) from {_IP} not allowed because [^\n]*$",
     rf"^(?:Connection (?:closed|reset) by|Disconnected from) (?:(?:authenticating |invalid )?user (?P<user>.*) )?{_IP} port (?P<port>\d+){_END}",
     rf"^Received disconnect from {_IP} port (?P<port>\d+):.*$",
     rf"^(?:Did not receive identification string from|Unable to negotiate with|Connection from|banner exchange: Connection from) {_IP} port (?P<port>\d+)\b.*$",
-    rf"^pam_unix\(sshd:auth\): authentication failure; .*\brhost={_IP}(?:  user=(?P<user>\S+))?$")]
+    rf"^pam_unix\(sshd:auth\): authentication failure; logname=\S* uid=\d+ euid=\d+ tty=\S* ruser=\S* rhost={_IP}(?:\s+user=(?P<user>.*))?$")]
 REPEATED = re.compile(r"^message repeated \d+ times: \[ (.*)\]$", re.S)
 KEY = re.compile(r"^: ([\w@.-]+) (SHA256:[\w+/=]+)")
 AUTH_LINE = re.compile(r"^(?:\S+\s+\d+\s[\d:]+|\S+)\s+\S+\s+([\w./-]+?)(?:\[\d+\])?:\s(.*)$")

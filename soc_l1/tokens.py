@@ -29,6 +29,15 @@ ENV_SKIP = re.compile(r"_(FILE|PATH|DIR|SOCK|URL)$|^(SSH_AUTH_SOCK|GPG_)", re.I)
 CODE = re.compile(r"^(?:[\w.]+\(|os\.|self\.|args\.|None|True|False|input|getpass|\$|%|<|\{)")  # una expresión, no un valor escrito
 
 
+def safe(v):
+    """Un nombre de archivo de Linux puede tener bytes que no son UTF-8. Sin esto fallan la base y el panel, y el proceso quedaría sin registrar."""
+    if isinstance(v, str):
+        return v if v.isascii() else v.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(v, dict):
+        return {k: safe(x) for k, x in v.items()}
+    return [safe(x) for x in v] if isinstance(v, (list, tuple)) else v
+
+
 def fingerprint(value):
     return hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()[:16]
 

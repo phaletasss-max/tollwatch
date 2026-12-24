@@ -173,7 +173,7 @@ class LinuxCollector(UnixCollector):
                 if same and raw == old["raw"]:
                     out[pid] = old
                     continue
-                argv = raw.decode("utf-8", "replace").rstrip("\0").split("\0")
+                argv = os.fsdecode(raw).rstrip("\0").split("\0")
                 out[pid] = {**NO_PROC, "name": file_name(path.removesuffix(" (deleted)")) or name, "path": path, "cmd": " ".join(argv).strip(),
                             "ppid": int(fields[1]), "start": fields[19], "owner": "usuario", "ticks": int(fields[19]), "seen": time.monotonic(), "raw": raw,
                             "argv": argv, "new": True, "tty": self.terminal(int(fields[4])), **self.surroundings(base)}

@@ -398,7 +398,25 @@ class EvasionTest(Base):
                      "import sys\nsys.path.insert(0, '/x')\nimport y"):
             with self.subTest(code):
                 self.assertEqual(self.inspect(a=code)["identity"], "")
-        self.assertTrue(self.inspect(a="import json, os")["identity"])
+        for code in ("import builtins as b\nb.exec('x')", "from sys import path", "import sys as s\nz = s\nz.path", "e = eval", "from m import *", "getattr(x, 'ex' + 'ec')"):
+            with self.subTest(code):
+                self.assertEqual(self.inspect(a=code, m="x=1")["identity"], "")
+        self.assertTrue(self.inspect(a="import json, os, sys\nprint(os.path.join('a'), sys.argv)")["identity"])
+        (Path(self.tmp.name) / "n.pyc").write_bytes(b"x")
+        self.assertEqual(self.inspect(a="import n")["identity"], "")
+
+    def test_codigo_suelto_revisa_los_modulos_de_la_carpeta(self):
+        (Path(self.tmp.name) / "m.py").write_text(PythonTest.SHELL)
+        self.assertIn("consola_inversa", {f["id"] for f in scripts.inspect(["python3", "-c", "import m"], self.tmp.name)["findings"]})
+
+    @unittest.skipIf(os.name == "nt", "nombres de archivo de Linux")
+    def test_carpeta_con_nombre_invalido(self):
+        folder = os.path.join(self.tmp.name, "mala\udcff")
+        os.mkdir(folder)
+        Path(folder, "a\udcfe.py").write_text(PythonTest.SHELL)
+        self.tracker("linux").process({**NO_PROC, "name": "python3", "path": "/usr/bin/python3", "cmd": "python3 a\udcfe.py", "argv": ["python3", "a\udcfe.py"], "cwd": folder, "owner": "usuario"}, 61)
+        self.assertIn("PY-001", self.alerts())
+        json.dumps(self.store.query("SELECT * FROM procs"), ensure_ascii=False).encode()
 
     def test_un_nombre_imposible_no_oculta_el_proceso(self):
         self.assertIn("consola_inversa", {f["id"] for f in self.inspect(a=f"import {'a' * 300}.b\n" + PythonTest.SHELL)["findings"]})
@@ -412,6 +430,8 @@ class EvasionTest(Base):
                   "PAM 2 more authentication failures; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.7  user=ana"):
             with self.subTest(m):
                 e = log_event("sshd", m)
+                spoof = log_event("sshd", "PAM 1 more authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.7  user=x rhost=10.0.0.1  user=y")
+                self.assertEqual(spoof["SourceIp"], "203.0.113.7")
                 self.assertEqual((e["SourceIp"], e["User"], self.fired("log", "linux", ("sshd",), **e)), ("203.0.113.7", "ana", {"AUTH-001"}))
 
     def test_modulos_en_paquetes_y_en_cadena(self):

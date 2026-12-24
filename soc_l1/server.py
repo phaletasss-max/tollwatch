@@ -244,7 +244,7 @@ def make_handler(soc, access=None, port=None):
             pass
 
         def send(self, code, body, ctype="application/json", extra=()):
-            data = body if isinstance(body, bytes) else body.encode()
+            data = body if isinstance(body, bytes) else body.encode("utf-8", "replace")
             self.send_response(code)
             for k, v in (("Content-Type", f"{ctype}; charset=utf-8"), ("Content-Length", str(len(data))),
                          ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),

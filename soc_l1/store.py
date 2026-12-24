@@ -5,6 +5,8 @@ import threading
 import time
 from collections import Counter
 
+from .tokens import safe
+
 FLOW_COLS = ("src proto dir laddr lport raddr rport scope host ptr pid proc path cmd parent "
              "signer owner state start end proc_id").split()
 HTTP_COLS = ("ts method scheme host port path status ctype size ms ip proc req_headers "
@@ -66,7 +68,7 @@ class Store:
         with self.lock, self.db:
             cur = self.db.execute(
                 f"INSERT INTO {table}(rev,{','.join(cols)}) VALUES({','.join('?' * (len(cols) + 1))})",
-                [self._next()] + [row.get(c) for c in cols])
+                [self._next()] + [safe(row.get(c)) for c in cols])
             return cur.lastrowid
 
     def add_flow(self, flow):
@@ -78,7 +80,7 @@ class Store:
     def add_proc(self, row):
         with self.lock, self.db:
             return self.db.execute(f"INSERT INTO procs({','.join(PROC_COLS)}) VALUES({','.join('?' * len(PROC_COLS))})",
-                                   [row.get(c) for c in PROC_COLS]).lastrowid
+                                   [safe(row.get(c)) for c in PROC_COLS]).lastrowid
 
     def query(self, sql, *args):
         with self.lock:
@@ -108,7 +110,7 @@ class Store:
         assert set(fields) <= set(FLOW_COLS)
         with self.lock, self.db:
             self.db.execute(f"UPDATE flows SET rev=?,{','.join(k + '=?' for k in fields)} WHERE id=?",
-                            [self._next(), *fields.values(), fid])
+                            [self._next(), *map(safe, fields.values()), fid])
 
     def add_alert(self, a, ts=None, flow_id=None, http_id=None):
         """Agrupa por huella. Un falso positivo queda silenciado; una cerrada se reabre si reaparece."""

@@ -35,6 +35,12 @@ LOCKED = re.compile(r"^\.(locked|enc|encrypted|crypt|crypted|bloqueado|ransom)$"
 HOST = re.compile(r"^(?:https?://[^\s/'\"]+|[\w-]+(?:\.[\w-]+)+(?::\d+)?)", re.I)
 
 
+CODE_FILES = (".py", ".pyw", ".pyc", ".so", ".pyd")
+# Con cualquiera de estos nombres el código puede cargar o fabricar más código: no se sabe todo lo que va a ejecutar.
+DYNAMIC = {"exec", "eval", "compile", "execfile", "__import__", "import_module", "globals", "locals", "vars", "__builtins__", "__dict__", "__globals__", "__code__",
+           "__getattribute__", "__subclasses__", "__loader__", "__spec__", "__path__", "builtins", "importlib", "runpy", "imp", "pkgutil", "zipimport", "zipapp", "marshal", "pickle",
+           "dill", "shelve", "ctypes", "cffi", "code", "codeop", "site", "FunctionType", "CodeType", "attrgetter", "methodcaller"}
+SYS_IMPORT = {"path", "meta_path", "path_hooks", "path_importer_cache", "modules"}
 MAX_SECONDS = 4  # por script con sus módulos: mientras tanto no se miran otros procesos
 
 
@@ -327,32 +333,50 @@ def self_pipe(code, node):
     return not any(x.startswith("socket.") or x.endswith(".fileno") for x in names)
 
 
+def self_contained(tree):
+    """¿Se sabe, leyendo el código, todo lo que puede ejecutar? Ante la duda, no."""
+    systems, inner = set(), set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            systems |= {a.asname or a.name for a in n.names if a.name == "sys"}
+        elif isinstance(n, ast.Attribute):
+            inner.add(id(n.value))
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            if any(DYNAMIC & set(a.name.split(".")) for a in n.names):
+                return False
+        elif isinstance(n, ast.ImportFrom):
+            got = {a.name for a in n.names}
+            if "*" in got or DYNAMIC & (got | set((n.module or "").split("."))) or (n.module == "sys" and SYS_IMPORT & got):
+                return False
+        elif isinstance(n, ast.Attribute):
+            if n.attr in DYNAMIC or (n.attr in SYS_IMPORT and isinstance(n.value, ast.Name) and n.value.id in systems) or n.attr == "sys":
+                return False
+        elif isinstance(n, ast.Name):
+            if n.id in DYNAMIC or (n.id in systems and id(n) not in inner):  # «s = sys» esconde un cambio posterior
+                return False
+            if n.id in ("getattr", "setattr"):
+                return False
+    return True
+
+
 def local_modules(source, path, root, listing):
-    """(archivos propios que importa, ¿son todos?). Sigue «import a.b», «from . import c» e import_module("d").
-    No son todos si el código decide en marcha qué cargar: entonces no se lo puede permitir por huella. Lanza ValueError si no se puede interpretar."""
+    """(archivos propios que importa, ¿se conoce todo lo que ejecuta?). Sigue «import a.b», «from . import c» e import_module("d").
+    Si no se conoce todo, no se lo puede permitir por huella. Lanza ValueError si no se puede interpretar."""
     try:
         tree = ast.parse(source.decode("utf-8", "replace").replace("\0", ""))
     except (SyntaxError, RecursionError, MemoryError) as e:
         raise ValueError("no se puede interpretar") from e
-    wanted, complete = [], True
+    wanted = []
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
-            wanted += [(root, a.name, False) for a in n.names]
+            wanted += [(root, a.name) for a in n.names]
         elif isinstance(n, ast.ImportFrom):
             base = path.parents[min(n.level, len(path.parents)) - 1] if n.level else root
-            wanted += [(base, f"{n.module or ''}.{a.name}".strip("."), False) for a in n.names]
-        elif isinstance(n, ast.Call):
-            name = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
-            arg = n.args[0] if n.args else None
-            text = arg.value if isinstance(arg, ast.Constant) and isinstance(arg.value, str) else None
-            if name in ("__import__", "import_module"):
-                complete &= text is not None and not text.startswith(".")
-                wanted.append((root, text or "", True))
-            elif name in ("run_path", "run_module", "spec_from_file_location", "SourceFileLoader", "load_source") or \
-                    (name in ("exec", "eval") and isinstance(n.func, ast.Name) and text is None):
-                complete = False
-        elif isinstance(n, ast.Attribute) and n.attr in ("path", "meta_path", "path_hooks") and getattr(n.value, "id", "") == "sys":
-            complete = False  # puede cambiar de dónde se importa
+            wanted += [(base, f"{n.module or ''}.{a.name}".strip(".")) for a in n.names]
+        elif isinstance(n, ast.Call) and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str) and \
+                (n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")) in ("__import__", "import_module", "run_module"):
+            wanted.append((root, n.args[0].value))
 
     def names(folder):
         if folder not in listing:
@@ -363,21 +387,18 @@ def local_modules(source, path, root, listing):
         return listing[folder]
 
     out = {}
-    for base, dotted, dynamic in wanted[:MAX_IMPORTS]:
-        folder, hit = base, False
+    for base, dotted in wanted[:MAX_IMPORTS]:
+        folder = base
         for part in dotted.split("."):
             here = names(folder)
-            files = [f for f in here if f.split(".")[0] == part and f.endswith((".py", ".pyc", ".so", ".pyd"))] if part else []
-            package = part in here
-            inside = [f for f in ("__init__.py", "__init__.pyc") if f in names(folder / part)] if package else []
-            out.update(dict.fromkeys([folder / f for f in files] + [folder / part / f for f in inside], 1))
-            hit = hit or bool(files or inside)
-            if not package:
+            out.update(dict.fromkeys((folder / f for f in here if part and f.split(".")[0] == part and f.endswith(CODE_FILES)), 1))
+            if part == "*":
+                out.update(dict.fromkeys((folder / f for f in sorted(here) if f.endswith(CODE_FILES)), 1))
+            if part not in here:
                 break
             folder = folder / part
-        if dynamic and not hit and dotted.split(".")[0] not in getattr(sys, "stdlib_module_names", ()):
-            complete = False
-    return list(out), complete and len(wanted) <= MAX_IMPORTS
+            out.update(dict.fromkeys((folder / f for f in names(folder) if f.split(".")[0] == "__init__" and f.endswith(CODE_FILES)), 1))
+    return list(out), len(wanted) <= MAX_IMPORTS and self_contained(tree)
 
 
 def failed(argv, error):
@@ -429,13 +450,16 @@ def inspect(argv, cwd="", stdin="", local=Path):
         out["error"] = "el archivo es muy grande: solo se revisó el comienzo"
     out["identity"] = sha
     # Módulos propios al lado del script: es fácil esconder ahí la parte peligrosa
-    if kind != "-c":
-        main, parts, listing = Path(out["path"]), [sha], {}
-        root, queue, seen = main.parent, [], {main}
+    if kind == "-c" and not cwd:
+        out["identity"] = ""  # no se sabe desde dónde importa
+    else:
+        main, parts, listing = Path(out["path"]) if out["path"] else local(cwd) / "(código)", [sha], {}
+        root, queue, seen = local(cwd) if kind == "entrada" and cwd else main.parent, [], {main}
         if kind == "-m":  # se importa desde la carpeta de trabajo, y antes corren los paquetes que lo contienen
             root, main = module_root, module_path
             seen = {main}
             queue = [d / "__init__.py" for d in main.parents if d != root and root in d.parents and (d / "__init__.py").is_file()]
+            queue += [f for d in main.parents if d != root and root in d.parents for f in d.glob("__init__.*") if f.suffix in CODE_FILES]
 
         def follow(source, size, path):
             """Agrega lo que importa. False si no se pudo recorrer todo."""
@@ -463,7 +487,8 @@ def inspect(argv, cwd="", stdin="", local=Path):
                 continue
             parts.append(f"{label}\0{sha}")
             out.setdefault("modules", []).append(label)
-            if module.suffix != ".py":
+            if module.suffix not in (".py", ".pyw"):
+                whole = False  # puede cargar cualquier otra cosa
                 out["error"] = out["error"] or f"usa el módulo compilado {label}, que no se puede leer"
                 continue
             whole &= follow(source, size, module)

@@ -150,7 +150,8 @@ Linux y macOS hay que configurar a mano el proxy `127.0.0.1:8890` y el certifica
 
 - Consulta conexiones y procesos cada pocos segundos: lo que dure menos puede no verse.
 - El código de Python se analiza por patrones: una ofuscación a medida puede esquivarlo. En Windows no se leen los scripts lanzados con ruta relativa.
-- Permitir un script por huella cubre los módulos propios que importa, no los datos que lee ni otros programas que abre.
+- Permitir un script por huella solo se ofrece si se conoce todo su código: si usa `eval`, `importlib`, `getattr` y similares hay que permitirlo por ruta.
+  Cubre los módulos propios que importa, no los paquetes instalados, los datos que lee ni otros programas que abre.
 - Sin admin no se leen el registro de seguridad de Windows, los intentos que bloquea el firewall ni procesos ajenos.
 - UDP: ve puertos abiertos, no destinos. El tráfico QUIC/HTTP3 no aparece en Conexiones.
 - El nombre de un equipo remoto sale del DNS inverso, que define el dueño de la IP: es una pista, no una prueba. `reverse_dns: false` lo apaga.

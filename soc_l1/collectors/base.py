@@ -158,8 +158,8 @@ class Tracker:
         found = tokens.find(p["cmd"], "línea de comandos") + p.pop("env_tokens", []) + (report["tokens"] if report else [])
         p["cmd"] = tokens.redact(p["cmd"])[:1000]  # a la base no llega ningún valor secreto
         p["parent_cmd"] = tokens.redact(p["parent_cmd"])[:1000]
-        p["id"] = self.store.add_proc({**p, "src": self.src, "pid": pid, "ts": time.time(), "tokens": json.dumps(found, ensure_ascii=False),
-                                       "script": json.dumps(report, ensure_ascii=False) if report else None})
+        p["id"] = self.store.add_proc({**p, "src": self.src, "pid": pid, "ts": time.time(), "tokens": json.dumps(tokens.safe(found), ensure_ascii=False),
+                                       "script": json.dumps(tokens.safe(report), ensure_ascii=False) if report else None})
         self.detector.event({**self.base("process_creation"), **process_fields(p, pid)}, replay=replay)
         if report:
             self.detector.event(self.script_event(p, pid, report), replay=replay)
