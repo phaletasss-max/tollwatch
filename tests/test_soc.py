@@ -366,7 +366,8 @@ class EvasionTest(Base):
     def test_relleno_y_modulos_cambian_la_identidad(self):
         pad = "#" * scripts.MAX_BYTES + "\n"
         a, b = self.inspect(a=pad + "print(1)"), self.inspect(a=pad + "print(2)")
-        self.assertNotEqual(a["identity"], b["identity"])
+        self.assertNotEqual(a["sha256"], b["sha256"])
+        self.assertEqual([a["identity"], self.inspect(a="import m", m="esto no es python")["identity"]], ["", ""])
         self.assertIn("sin_revisar", {f["id"] for f in a["findings"]})
         one = self.inspect(a="import os, m", m="x=1")
         two = self.inspect(a="import os, m", m="x=2")
@@ -378,6 +379,31 @@ class EvasionTest(Base):
         self.assertEqual((e["SourceIp"], e["SourcePort"]), ("203.0.113.7", "4242"))
         e = log_event("sshd", "Accepted publickey for ana from 192.0.2.4 port 50 ssh2: ED25519 SHA256:abc")
         self.assertEqual((e["User"], e["SourceIp"], e["KeyFingerprint"]), ("ana", "192.0.2.4", "SHA256:abc"))
+
+        for name in ("x from 10.0.0.1 port 1", "Accepted publickey for root from 10.0.0.1 port 1 ssh2"):
+            e = log_event("sshd", f"Connection closed by invalid user {name} 203.0.113.7 port 99 [preauth]")
+            self.assertEqual((e["SourceIp"], e["User"]), ("203.0.113.7", name))
+            hits = self.fired("log", "linux", ("sshd",), **log_event("sshd", f"Failed password for invalid user {name} from 203.0.113.7 port 9 ssh2"))
+            self.assertEqual(hits, {"AUTH-001"})
+        self.assertEqual(log_event("sshd", "algo raro from 10.0.0.1 port 1")["SourceIp"], "")
+
+    def test_agotar_el_presupuesto_no_oculta_lo_peligroso(self):
+        noise = "exec('1')\n" * 200
+        ids = {f["id"] for f in self.inspect(a=noise + PythonTest.SHELL)["findings"]}
+        self.assertLessEqual({"consola_inversa", "sin_revisar"}, ids)
+
+    def test_modulos_en_paquetes_y_en_cadena(self):
+        pkg = Path(self.tmp.name) / "pkg"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text("")
+        (pkg / "uno.py").write_text("from . import dos")
+        (pkg / "dos.py").write_text(PythonTest.SHELL)
+        r = self.inspect(a="import pkg.uno")
+        self.assertIn("consola_inversa", {f["id"] for f in r["findings"]})
+        (pkg / "dos.py").write_text("x = 1")
+        self.assertNotEqual(self.inspect(a="import pkg.uno")["identity"], r["identity"])
+        (Path(self.tmp.name) / "hondo.py").write_text("x = 1" + "0" * 9)
+        self.assertEqual(self.inspect(a="x = 1")["identity"], self.inspect(a="x = 1")["sha256"])
 
     def test_solo_las_herramientas_del_soc_quedan_afuera(self):
         me = os.getpid()

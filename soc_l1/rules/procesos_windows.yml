@@ -289,11 +289,11 @@ soc: {key: PROC-035, level: 12, title: "{ProcessName} consulta información del 
 ---
 title: Proceso del sistema ejecutado desde una ruta falsa
 id: 89b81849-fbdc-55fe-b51d-5c11d559a0ad
-description: El nombre es de un proceso de Windows, pero no está en su carpeta.
+description: El nombre es de un proceso de Windows, pero no está en su carpeta. Supone que Windows está en C, como casi siempre.
 logsource: {category: process_creation, product: windows}
 detection:
   name: {ProcessName: [svchost.exe, lsass.exe, csrss.exe, winlogon.exe, services.exe, smss.exe, wininit.exe, taskhostw.exe, dwm.exe, conhost.exe, spoolsv.exe, RuntimeBroker.exe, sihost.exe]}
-  real: {Image|re|i: '^(\\\\\?\\|\\\?\?\\)?[A-Z]:\\Windows\\(System32|SysWOW64|WinSxS)\\'}
+  real: {Image|re|i: '^(\\\\\?\\|\\\?\?\\)?C:\\Windows\\(System32|SysWOW64|WinSxS)\\(?!.*(\.\.|/))'}
   path: {Image|contains: '\'}
   condition: name and path and not real
 tags: [attack.defense-evasion, attack.t1036.005]

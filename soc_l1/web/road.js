@@ -127,7 +127,7 @@ async function fillFile(m, box) {
   if (!d) return box.replaceChildren(el('p', { class: 'dim' }, 'Ya no hay más datos de este movimiento.'));
   const ev = m.kind === 'camion' ? JSON.parse(m.row.evidence || '{}') : {}, listening = ev.LocalPort && !ev.RemoteIp;
   box.replaceChildren(...forensicNodes(d), ...[policyButtons({
-    port: listening ? ev.LocalPort : m.kind === 'auto' ? m.port : '', way: listening ? 'escucha' : m.dir === 'in' ? 'entra' : 'sale', ip: d.remote?.ip, hash: d.script?.identity || d.script?.sha256,
+    port: listening ? ev.LocalPort : m.kind === 'auto' ? m.port : '', way: listening ? 'escucha' : m.dir === 'in' ? 'entra' : 'sale', ip: d.remote?.ip, hash: d.script?.identity,
   })].filter(Boolean));
 }
 

@@ -48,7 +48,7 @@ logsource: {category: registry_set, product: windows}
 detection:
   key: {TargetObject|endswith: '\SCRNSAVE.EXE'}
   new: {Action: [creado, modificado]}
-  sys: {Details|re|i: '^(%SystemRoot%|%windir%|[A-Z]:\\Windows)\\System32\\[^\\]+$'}
+  sys: {Details|re|i: '^(%SystemRoot%|%windir%|C:\\Windows)\\System32\\[\w-]+\.scr$'}
   condition: key and new and not sys
 tags: [attack.persistence, attack.t1546.002]
 soc: {key: PERS-005, level: 11, title: "Protector de pantalla fuera de la carpeta del sistema"}

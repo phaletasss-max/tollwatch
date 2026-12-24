@@ -4,8 +4,8 @@ id: b3adeb31-8405-54e6-b2c3-faae8dee039e
 name: ssh_fallo
 logsource: {service: sshd}
 detection:
-  words: [Failed password for, Invalid user, authentication failure, 'maximum authentication attempts exceeded']
-  condition: words
+  start: {Message|re: '^(message repeated \d+ times: \[ )?(Failed password for |Invalid user |pam_unix\(sshd:auth\): authentication failure|(error: )?maximum authentication attempts exceeded )'}
+  condition: start
 tags: [attack.credential-access, attack.t1110]
 soc: {key: AUTH-001, level: 5, playbook: AUTH, group: [SourceIp], title: "Fallo de acceso SSH desde {SourceIp}"}
 ---
@@ -37,8 +37,8 @@ title: Acceso correcto por SSH con contraseña
 id: f5f9d36a-d684-5890-bc73-a7f77993f5a7
 logsource: {service: sshd}
 detection:
-  words: [Accepted password for, Accepted keyboard-interactive]
-  condition: words
+  start: {Message|startswith: [Accepted password for, Accepted keyboard-interactive]}
+  condition: start
 falsepositives: [Administración propia]
 tags: [attack.initial-access, attack.lateral-movement, attack.t1078, attack.t1021.004]
 soc: {key: AUTH-004, level: 8, playbook: AUTH, group: [User, SourceIp], title: "{User} entró por SSH con contraseña desde {SourceIp}"}
@@ -47,8 +47,8 @@ title: Acceso correcto por SSH con clave
 id: 05cbb502-65c5-5dff-ba49-a99928c7aa8c
 logsource: {service: sshd}
 detection:
-  words: [Accepted publickey for]
-  condition: words
+  start: {Message|startswith: Accepted publickey for}
+  condition: start
 tags: [attack.lateral-movement, attack.t1021.004]
 soc: {key: AUTH-005, level: 3, playbook: AUTH, group: [User, SourceIp], title: "{User} entró por SSH con clave desde {SourceIp}"}
 ---
@@ -56,8 +56,8 @@ title: Acceso de root por SSH
 id: 60ae646f-975f-5ec8-bf7e-b1e6679b0132
 logsource: {service: sshd}
 detection:
-  words: [Accepted password for root, Accepted publickey for root]
-  condition: words
+  start: {Message|re: '^Accepted \S+ for root from '}
+  condition: start
 tags: [attack.privilege-escalation, attack.t1078.003]
 soc: {key: AUTH-006, level: 13, playbook: AUTH, group: [SourceIp], title: "root entró por SSH desde {SourceIp}"}
 ---
@@ -118,7 +118,7 @@ id: ee8144d7-bae5-590e-9631-193feeb81b2e
 name: winssh_fallo
 logsource: {product: windows, service: openssh}
 detection:
-  sel: {EventID: 4, payload|contains: [Failed password for, Invalid user]}
+  sel: {EventID: 4, payload|startswith: [Failed password for, Invalid user]}
   condition: sel
 tags: [attack.credential-access, attack.t1110]
 soc: {key: AUTH-020, level: 6, playbook: AUTH, group: [SourceIp], title: "Fallo de acceso SSH a Windows desde {SourceIp}"}
@@ -139,7 +139,7 @@ title: Acceso correcto al servidor SSH de Windows con contraseña
 id: 9abedb02-c023-5d37-b786-98a357878307
 logsource: {product: windows, service: openssh}
 detection:
-  sel: {EventID: 4, payload|contains: [Accepted password for, Accepted keyboard-interactive]}
+  sel: {EventID: 4, payload|startswith: [Accepted password for, Accepted keyboard-interactive]}
   condition: sel
 tags: [attack.lateral-movement, attack.t1021.004]
 soc: {key: AUTH-022, level: 8, playbook: AUTH, group: [User, SourceIp], title: "{User} entró por SSH a Windows con contraseña desde {SourceIp}"}
@@ -148,7 +148,7 @@ title: Acceso correcto al servidor SSH de Windows con clave
 id: 09e30843-63f7-51a1-a92c-c88a14e9bf1a
 logsource: {product: windows, service: openssh}
 detection:
-  sel: {EventID: 4, payload|contains: Accepted publickey for}
+  sel: {EventID: 4, payload|startswith: Accepted publickey for}
   condition: sel
 falsepositives: [Automatizaciones y administración propias]
 tags: [attack.lateral-movement, attack.t1021.004]

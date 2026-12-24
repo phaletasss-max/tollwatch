@@ -12,10 +12,20 @@ from .base import Collector
 IDENTIFIERS = {"sshd": "sshd", "sshd-session": "sshd", "sudo": "sudo", "su": "su", "useradd": "useradd", "usermod": "useradd",
                "groupadd": "useradd", "passwd": "useradd", "CRON": "cron", "cron": "cron", "crontab": "cron", "pkexec": "pkexec"}
 LOG_FILES = ("/var/log/auth.log", "/var/log/secure", "/var/log/messages")
-# El usuario lo escribe quien intenta entrar y puede contener «from 1.2.3.4 port 1»: vale solo el último origen, el que agrega sshd.
-ORIGIN = re.compile(r"^(.*)\bfrom ([0-9a-fA-F:.]{3,45})(?: port (\d+))?\b(.*)$", re.S)
-USER = re.compile(r"(?:\bfor (?:invalid user )?|Invalid user )(.{1,100}?) $", re.S)
-KEY = re.compile(r"ssh2: ([\w@.-]+) (SHA256:[\w+/=]+)")
+# El usuario lo escribe quien intenta entrar y puede contener «from 1.2.3.4 port 1» o un mensaje entero. Por eso se reconoce cada
+# mensaje de principio a fin y vale el último origen, el que agrega sshd. Lo que no se reconoce queda sin origen.
+_IP, _END = r"(?P<ip>[0-9a-fA-F:.]{3,45})", r"(?: \[preauth\])?$"
+SSH = [re.compile(x, re.S) for x in (
+    rf"^(?:Failed|Accepted|Postponed) \S+ for (?:invalid user )?(?P<user>.*) from {_IP}(?: port (?P<port>\d+))?(?: ssh2)?(?P<rest>: .*)?{_END}",
+    rf"^(?:Invalid|Illegal) user (?P<user>.*) from {_IP}(?: port (?P<port>\d+))?{_END}",
+    rf"^(?:error: )?maximum authentication attempts exceeded for (?:invalid user )?(?P<user>.*) from {_IP} port (?P<port>\d+) ssh2{_END}",
+    rf"^User (?P<user>.*) from {_IP} not allowed because [^\n]*$",
+    rf"^(?:Connection (?:closed|reset) by|Disconnected from) (?:(?:authenticating |invalid )?user (?P<user>.*) )?{_IP} port (?P<port>\d+){_END}",
+    rf"^Received disconnect from {_IP} port (?P<port>\d+):.*$",
+    rf"^(?:Did not receive identification string from|Unable to negotiate with|Connection from|banner exchange: Connection from) {_IP} port (?P<port>\d+)\b.*$",
+    rf"^pam_unix\(sshd:auth\): authentication failure; .*\brhost={_IP}(?:  user=(?P<user>\S+))?$")]
+REPEATED = re.compile(r"^message repeated \d+ times: \[ (.*)\]$", re.S)
+KEY = re.compile(r"^: ([\w@.-]+) (SHA256:[\w+/=]+)")
 AUTH_LINE = re.compile(r"^(?:\S+\s+\d+\s[\d:]+|\S+)\s+\S+\s+([\w./-]+?)(?:\[\d+\])?:\s(.*)$")
 
 
@@ -27,9 +37,11 @@ def log_event(identifier, message):
 
 
 def ssh_fields(message):
-    origin = ORIGIN.match(message[:2000])
-    user, key = (USER.search(origin[1]), KEY.search(origin[4])) if origin else (None, None)
-    return {"SourceIp": origin[2] if origin else "", "User": user[1] if user else "", "SourcePort": (origin[3] or "") if origin else "",
+    message = REPEATED.sub(r"\1", message[:2000]).strip()
+    m = next((m for m in (rx.match(message) for rx in SSH) if m), None)
+    f = m.groupdict() if m else {}
+    key = KEY.match(f.get("rest") or "")
+    return {"SourceIp": f.get("ip") or "", "User": f.get("user") or "", "SourcePort": f.get("port") or "",
             "KeyFingerprint": key[2] if key else "", "KeyType": key[1] if key else ""}
 
 

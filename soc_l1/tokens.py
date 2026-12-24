@@ -2,7 +2,7 @@
 import hashlib
 import re
 
-WORD = r"(?i:[\w-]{0,40}(?:password|passwd|contraseña|secret|api[_-]?key|token))"
+WORD = r"(?i:(?:password|passwd|contraseña|secret|api[_-]?key|token))"
 # (tipo, patrón, ¿es aleatorio?). Una contraseña corta se podría adivinar a partir de su huella: de esas no se calcula.
 PATTERNS = [
     ("Clave privada", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:(?:(?!-----BEGIN)[\s\S]){0,8000}?-----END [A-Z ]*PRIVATE KEY-----)?"), False),
@@ -21,8 +21,8 @@ PATTERNS = [
     ("Bearer", re.compile(r"(?<=[Bb]earer )[\w.~+/-]{12,}=*"), True),
     ("Usuario y contraseña en una URL", re.compile(r"(?<=://)[^\s/:@'\"]{1,80}:[^\s/@'\"]{1,200}(?=@)"), False),
     ("Contraseña", re.compile(WORD + r"['\"]?\s*[=:]\s*['\"](?P<v>[^\s'\"]{6,200})['\"]"), False),
-    ("Contraseña", re.compile(r"(?<!\S)--?" + WORD + r"[ =](?P<v>[^\s'\"-][^\s'\"]{5,200})"), False),
-    ("Contraseña", re.compile(r"(?<![\w.])" + WORD + r"=(?P<v>[^\s'\",;)\]}&(]{6,200})(?![(\w])"), False),
+    ("Contraseña", re.compile(r"(?<!\S)--?[\w-]{0,40}?" + WORD + r"[ =](?P<v>[^\s'\"-][^\s'\"]{5,200})"), False),
+    ("Contraseña", re.compile(WORD + r"=(?P<v>[^\s'\",;)\]}&(]{6,200})(?![(\w])"), False),
 ]
 ENV_NAME = re.compile(r"TOKEN|SECRET|PASSW|API_?KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIAL", re.I)
 ENV_SKIP = re.compile(r"_(FILE|PATH|DIR|SOCK|URL)$|^(SSH_AUTH_SOCK|GPG_)", re.I)

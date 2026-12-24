@@ -7,13 +7,14 @@ import ipaddress
 import os
 import re
 import stat
+import time
 import zlib
 from pathlib import Path
 
 from .tokens import find, redact
 
 PYTHON = re.compile(r"^(?:python|pypy)[\d.]*w?(?:\.exe)?$", re.I)
-MAX_BYTES, MAX_HASH, MAX_MODULES, MAX_LAYERS, MAX_HIDDEN, MAX_NODES = 1_000_000, 200_000_000, 10, 4, 40, 400_000
+MAX_BYTES, MAX_HASH, MAX_MODULES, MAX_FILES, MAX_LAYERS, MAX_HIDDEN, MAX_NODES = 500_000, 200_000_000, 20, 100, 4, 40, 400_000
 DECODERS = {"base64.b64decode", "base64.urlsafe_b64decode", "base64.standard_b64decode", "base64.b32decode", "base64.b85decode", "base64.a85decode",
             "zlib.decompress", "gzip.decompress", "bz2.decompress", "lzma.decompress", "marshal.loads", "bytes.fromhex", "bytearray.fromhex",
             "binascii.unhexlify", "binascii.a2b_base64", "codecs.decode"}
@@ -31,6 +32,9 @@ VM = re.compile(r"\b(VMware|VirtualBox|VBOX|QEMU|IsDebuggerPresent|TracerPid|wir
 CHANNEL = re.compile(r"discord(app)?\.com/api/webhooks|api\.telegram\.org/bot|pastebin\.com/raw|\.ngrok(-free)?\.(io|app)|transfer\.sh|webhook\.site|\.onion\b", re.I)
 LOCKED = re.compile(r"^\.(locked|enc|encrypted|crypt|crypted|bloqueado|ransom)$", re.I)
 HOST = re.compile(r"^(?:https?://[^\s/'\"]+|[\w-]+(?:\.[\w-]+)+(?::\d+)?)", re.I)
+
+
+MAX_SECONDS = 4  # por script con sus módulos: mientras tanto no se miran otros procesos
 
 
 def is_python(name):
@@ -58,10 +62,6 @@ def target(argv):
             return "archivo", a
         i += 1
     return "entrada", ""
-
-
-class TooComplex(Exception):
-    """El código agota el presupuesto de análisis: se informa, no se deja pasar en silencio."""
 
 
 def read(path):
@@ -111,31 +111,34 @@ class Code:
             elif isinstance(n, ast.Constant) and id(n) not in docs and isinstance(n.value, (str, bytes)):
                 self.texts.append((n.value if isinstance(n.value, str) else n.value.decode("latin-1"), n))
 
-    def name(self, n):
+    def name(self, n, depth=40):
+        if depth < 0:
+            return "?"
         if isinstance(n, ast.Name):
             return self.alias.get(n.id, n.id)
         if isinstance(n, ast.Attribute):
-            return f"{self.name(n.value)}.{n.attr}"
+            return f"{self.name(n.value, depth - 1)}.{n.attr}"
         if isinstance(n, ast.Call):
-            f = self.name(n.func)
+            f = self.name(n.func, depth - 1)
             if f in ("__import__", "importlib.import_module") and n.args and isinstance(n.args[0], ast.Constant):
                 return str(n.args[0].value)
             if f == "getattr" and len(n.args) > 1:
                 attr = self.value(n.args[1])
-                return f"{self.name(n.args[0])}.{attr}" if isinstance(attr, str) else "?"
+                return f"{self.name(n.args[0], depth - 1)}.{attr}" if isinstance(attr, str) else "?"
         return "?"
 
-    def spend(self, n=1):
-        self.budget["nodes"] -= n
-        if self.budget["nodes"] < 0:
-            raise TooComplex
+    def spend(self):
+        """False si se agotó el presupuesto: se deja de seguir variables, pero lo ya encontrado y lo barato se conservan."""
+        self.budget["nodes"] -= 1
+        return self.budget["nodes"] >= 0
 
     def expand(self, node):
         """Todos los nodos de una expresión, siguiendo cada variable una sola vez hasta su asignación."""
         todo, seen = [node], set()
         while todo:
             for n in ast.walk(todo.pop()):
-                self.spend()
+                if not self.spend():
+                    return
                 yield n
                 if isinstance(n, ast.Name) and n.id in self.assigned and n.id not in seen:
                     seen.add(n.id)
@@ -147,8 +150,7 @@ class Code:
 
     def value(self, n, depth=8):
         """Valor de una expresión hecha solo de constantes y decodificadores conocidos. None si no se puede saber."""
-        self.spend()
-        if depth < 0:
+        if depth < 0 or not self.spend():
             return None
         if isinstance(n, ast.Constant):
             return n.value if isinstance(n.value, (str, bytes)) else None
@@ -188,10 +190,14 @@ class Code:
 def analyze(source, label="", layer=0, budget=None):
     """{'findings': [{id, line, code}], 'hosts': [...]} para un texto de Python. 'error' si no se pudo revisar entero."""
     budget = budget or {"nodes": MAX_NODES, "hidden": MAX_HIDDEN}
+    unfinished = "el código es demasiado complejo para revisarlo entero"
     try:
-        return _analyze(source, label, layer, budget)
-    except (TooComplex, RecursionError, MemoryError):
-        return {"findings": [], "hosts": [], "error": "el código es demasiado complejo para revisarlo entero"}
+        out = _analyze(source, label, layer, budget)
+    except (RecursionError, MemoryError):
+        return {"findings": [], "hosts": [], "error": unfinished}
+    if min(budget.values()) < 0:
+        out["error"] = out.get("error") or unfinished
+    return out
 
 
 def _analyze(source, label, layer, budget):
@@ -235,6 +241,8 @@ def _analyze(source, label, layer, budget):
             add("ordenes_remotas", order)
 
     for name, n in calls:
+        if budget["nodes"] < 0:
+            break
         if name in EVAL and n.args:
             if code.uses(n, DECODERS):
                 add("codigo_oculto", n)
@@ -243,9 +251,8 @@ def _analyze(source, label, layer, budget):
             hidden = code.value(n.args[0])
             if hidden and layer < MAX_LAYERS and name != "compile":
                 budget["hidden"] -= 1
-                if budget["hidden"] < 0:
-                    raise TooComplex
-                extra.append(_analyze(hidden, f"{label} (capa {layer + 1} oculta)".strip(), layer + 1, budget))
+                if budget["hidden"] >= 0:
+                    extra.append(_analyze(hidden, f"{label} (capa {layer + 1} oculta)".strip(), layer + 1, budget))
         elif name in RUN and code.uses(n, DOWNLOAD):
             add("descarga_y_ejecuta", n)
     if get and run and method("chmod"):
@@ -319,9 +326,40 @@ def self_pipe(code, node):
     return not any(x.startswith("socket.") or x.endswith(".fileno") for x in names)
 
 
+def local_modules(source, path, root):
+    """Archivos propios que importa: junto al script o dentro de sus paquetes. Sigue «import a.b», «from . import c» e import_module("d").
+    None si no se puede saber: el archivo se leyó en parte o no se puede interpretar."""
+    try:
+        tree = ast.parse(source.decode("utf-8", "replace").replace("\0", ""))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    wanted = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            wanted += [(root, a.name) for a in n.names]
+        elif isinstance(n, ast.ImportFrom):
+            base = path.parents[min(n.level, len(path.parents)) - 1] if n.level else root
+            wanted += [(base, f"{n.module or ''}.{a.name}".strip(".")) for a in n.names] + [(base, n.module or "")]
+        elif isinstance(n, ast.Call) and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str) and \
+                (n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")) in ("__import__", "import_module", "run_path", "run_module"):
+            wanted.append((root, re.sub(r"\.py$", "", n.args[0].value.lstrip("./")).replace("/", ".")))
+    out = {}
+    for base, dotted in wanted:
+        folder = base
+        for part in dotted.split("."):
+            if not part.isidentifier():
+                break
+            for f in (folder / f"{part}.py", folder / part / "__init__.py", *folder.glob(f"{part}.*so"), *folder.glob(f"{part}.*pyd")):
+                if f.is_file():
+                    out[f] = 1
+            folder = folder / part
+    return list(out)
+
+
 def inspect(argv, cwd="", stdin="", local=Path):
     """Informe del script que corre un proceso de Python. local() traduce rutas de Windows vistas desde WSL."""
     kind, what = target(argv)
+    end = time.monotonic() + MAX_SECONDS
     out = {"kind": kind, "path": "", "sha256": "", "identity": "", "size": 0, "findings": [], "hosts": [], "tokens": [], "error": ""}
     try:
         if kind == "-c":
@@ -358,32 +396,53 @@ def inspect(argv, cwd="", stdin="", local=Path):
     out.update(findings=result["findings"], hosts=result["hosts"], error=result.get("error", ""))
     if size > len(source):
         out["error"] = "el archivo es muy grande: solo se revisó el comienzo"
-    parts = [sha]
+    out["identity"] = sha
     # Módulos propios al lado del script: es fácil esconder ahí la parte peligrosa
     if kind != "-c":
-        folder, names = Path(out["path"]).parent, []
-        for how, rest in re.findall(rb"^[ \t]*(import|from)[ \t]+([^\n;#]{1,500})", source, re.M):  # «import os, otro» trae dos
-            names += [m[1] for m in (re.match(rb"\s*(\w+)", x) for x in (rest.split(b",") if how == b"import" else [rest])) if m]
-        found = [m for n in dict.fromkeys(n.decode() for n in names) for m in (folder / f"{n}.py", folder / n / "__init__.py") if m.is_file()]
-        out["modules"] = [str(m.relative_to(folder)) for m in found[:MAX_MODULES]]
-        if len(found) > MAX_MODULES:
-            out["error"] = out["error"] or "tiene muchos módulos propios: solo se revisaron los primeros"
-        for i, module in enumerate(found):
+        main = Path(out["path"])
+        root, parts = main.parent, [sha]
+        queue, seen = local_modules(source, main, root) if size <= len(source) else None, {main}
+        if queue is None:
+            queue, parts = [], []
+        while queue:
+            module = queue.pop(0)
+            if module in seen:
+                continue
+            seen.add(module)
+            if len(seen) > MAX_FILES:
+                parts = []
+                break
             try:
                 source, sha, size = read(module)
             except OSError:
+                parts = []
+                break
+            label = os.path.relpath(module, root)
+            if parts:
+                parts.append(f"{label}\0{sha}")
+            native = module.suffix != ".py"
+            more = [] if native else local_modules(source, module, root) if size <= len(source) else None
+            if more is None:
+                parts = None  # se sigue analizando, pero ya no se puede permitir por huella
+            queue += more or []
+            if len(out.setdefault("modules", [])) >= MAX_MODULES or time.monotonic() > end:
+                out["error"] = out["error"] or "tiene muchos módulos propios: solo se revisaron los primeros"
                 continue
-            parts.append(sha)  # aunque no se revise, si cambia se pierde el permiso
-            if i >= MAX_MODULES:
+            out["modules"].append(label)
+            if native:
+                out["error"] = out["error"] or f"usa el módulo compilado {label}, que no se puede leer"
                 continue
-            more = analyze(source, out["modules"][i])
+            more = analyze(source, label)
             if more.get("error") or size > len(source):
-                out["error"] = out["error"] or f"no se pudo revisar entero el módulo {out['modules'][i]}"
+                out["error"] = out["error"] or f"no se pudo revisar entero el módulo {label}"
             known = {f["id"] for f in out["findings"]}
             out["findings"] += [f for f in more["findings"] if f["id"] not in known]
             out["hosts"] = list(dict.fromkeys(out["hosts"] + more["hosts"]))[:20]
-    # Lo que se permite es el script junto con sus módulos: cambiar cualquiera anula el permiso
-    out["identity"] = parts[0] if len(parts) == 1 else hashlib.sha256("".join(parts).encode()).hexdigest()
+        # Lo que se permite es el script junto con sus módulos: cambiar cualquiera anula el permiso.
+        # Si no se pudieron recorrer todos queda vacía y no se puede permitir por huella.
+        out["identity"] = "" if not parts else sha if len(parts) == 1 else hashlib.sha256("\n".join(parts).encode()).hexdigest()
+        if not parts:
+            out["error"] = out["error"] or "no se pudieron recorrer todos sus módulos"
     if out["error"]:
         out["findings"].append({"id": "sin_revisar", "line": 0, "file": "", "code": ""})
     return out
