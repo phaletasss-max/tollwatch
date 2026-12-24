@@ -163,5 +163,5 @@ class Tracker:
     def script_event(self, p, pid, r):
         lines = "; ".join(f"{f['file'] + ' ' if f['file'] else ''}línea {f['line']}: {f['code']}" for f in r["findings"] if f["code"])
         return {**self.base("script_execution"), **process_fields(p, pid), "Script": r["path"] or f"código en la línea de comandos ({r['sha256'][:12]})",
-                "ScriptName": file_name(r["path"]) or "Código escrito en la línea de comandos", "ScriptHash": r["sha256"], "ScriptKind": r["kind"],
+                "ScriptName": file_name(r["path"]) or "Código escrito en la línea de comandos", "ScriptHash": r["identity"], "ScriptKind": r["kind"],
                 "Indicators": " ".join(f["id"] for f in r["findings"]), "Lines": lines, "Hosts": " ".join(r["hosts"]), "Origin": p.get("origin", "")}

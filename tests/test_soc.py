@@ -21,7 +21,7 @@ from soc_l1 import scripts, tokens
 from soc_l1.collectors.base import NO_PROC, Tracker
 from soc_l1.collectors.files import FileCollector
 from soc_l1.collectors.logs import AUTH_LINE, SuricataCollector, Tail, log_event
-from soc_l1.collectors.unix import LinuxCollector, LsofCollector
+from soc_l1.collectors.unix import LinuxCollector, LsofCollector, UnixCollector
 from soc_l1.collectors.windows import WindowsCollector
 from soc_l1.detector import Detector
 from soc_l1.mitre import TACTICS_OF, TECHNIQUES, pairs
@@ -344,6 +344,49 @@ class PythonTest(Base):
                 self.assertEqual(tokens.find(text, "x", code=True), [])
         self.assertEqual(tokens.redact("python3 app.py --port 8080"), "python3 app.py --port 8080")
         self.assertEqual([x["where"] for x in tokens.in_env({"GITHUB_TOKEN": "ghp_" + "x" * 30, "HOME": "/h", "SSH_AUTH_SOCK": "/s"})], ["variable de entorno GITHUB_TOKEN"])
+
+
+class EvasionTest(Base):
+    """Intentos de esquivar o frenar el SOC."""
+
+    def inspect(self, **files):
+        for name, text in files.items():
+            (Path(self.tmp.name) / f"{name}.py").write_text(text)
+        return scripts.inspect(["python3", "a.py"], self.tmp.name)
+
+    def test_codigo_hecho_para_agotar_el_analisis(self):
+        chain = "a=x\n" + "a=[" + "a," * 300 + "]\n" + "b=[" + "a," * 300 + "]\nc=[" + "b," * 300 + "]\n" + "exec(c)\n" * 300
+        layers = "exec('" + "1;" * 10 + "')\n"
+        for code in (chain, layers * 100, "x=" + "+".join(["a"] * 20000), "a" * 900_000, "ghp-eyJaaaaaaaa-" * 60_000, "-----BEGIN PRIVATE KEY-----" * 30_000, "\n" * 900_000):
+            t = time.monotonic()
+            self.inspect(a=code)
+            self.assertLess(time.monotonic() - t, 8, code[:30])
+        self.assertIn("sin_revisar", {f["id"] for f in self.inspect(a=layers * 100)["findings"]})
+
+    def test_relleno_y_modulos_cambian_la_identidad(self):
+        pad = "#" * scripts.MAX_BYTES + "\n"
+        a, b = self.inspect(a=pad + "print(1)"), self.inspect(a=pad + "print(2)")
+        self.assertNotEqual(a["identity"], b["identity"])
+        self.assertIn("sin_revisar", {f["id"] for f in a["findings"]})
+        one = self.inspect(a="import os, m", m="x=1")
+        two = self.inspect(a="import os, m", m="x=2")
+        self.assertEqual(one["sha256"], two["sha256"])
+        self.assertNotEqual(one["identity"], two["identity"])
+
+    def test_usuario_ssh_no_falsea_el_origen(self):
+        e = log_event("sshd", "Failed password for invalid user x from 10.0.0.1 port 1 ssh2 from 203.0.113.7 port 4242 ssh2")
+        self.assertEqual((e["SourceIp"], e["SourcePort"]), ("203.0.113.7", "4242"))
+        e = log_event("sshd", "Accepted publickey for ana from 192.0.2.4 port 50 ssh2: ED25519 SHA256:abc")
+        self.assertEqual((e["User"], e["SourceIp"], e["KeyFingerprint"]), ("ana", "192.0.2.4", "SHA256:abc"))
+
+    def test_solo_las_herramientas_del_soc_quedan_afuera(self):
+        me = os.getpid()
+        row = lambda ppid, name, cmd="": {"ppid": ppid, "name": name, "cmd": cmd}
+        self.assertEqual(UnixCollector.own({me: row(1, "python3"), 11: row(me, "ss"), 12: row(me, "firefox"), 13: row(12, "ss"), 14: row(11, "sh")}), {me, 11})
+
+    def test_carpetas_falsas_de_windows(self):
+        self.assertIn("PROC-040", self.fired("process_creation", ProcessName="svchost.exe", Image=r"C:\Users\a\Windows\System32\svchost.exe"))
+        self.assertNotIn("PROC-040", self.fired("process_creation", ProcessName="svchost.exe", Image=r"C:\WINDOWS\system32\svchost.exe"))
 
 
 class PolicyTest(Base):

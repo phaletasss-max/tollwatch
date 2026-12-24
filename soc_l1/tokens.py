@@ -1,11 +1,11 @@
-"""Reconoce tokens y contraseñas en textos. Nunca devuelve el valor: solo tipo, muestra recortada y huella para compararlos."""
+"""Reconoce tokens y contraseñas en textos. Los patrones tienen tope: un texto preparado no puede frenar al SOC. Nunca devuelve el valor: solo tipo, muestra recortada y huella para compararlos."""
 import hashlib
 import re
 
-WORD = r"(?i:[\w-]*(?:password|passwd|contraseña|secret|api[_-]?key|token))"
+WORD = r"(?i:[\w-]{0,40}(?:password|passwd|contraseña|secret|api[_-]?key|token))"
 # (tipo, patrón, ¿es aleatorio?). Una contraseña corta se podría adivinar a partir de su huella: de esas no se calcula.
 PATTERNS = [
-    ("Clave privada", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]{0,8000}?-----END [A-Z ]*PRIVATE KEY-----)?"), False),
+    ("Clave privada", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:(?:(?!-----BEGIN)[\s\S]){0,8000}?-----END [A-Z ]*PRIVATE KEY-----)?"), False),
     ("GitHub", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"), True),
     ("GitLab", re.compile(r"\bglpat-[\w-]{16,}"), True),
     ("Anthropic", re.compile(r"\bsk-ant-[\w-]{16,}"), True),
@@ -17,7 +17,7 @@ PATTERNS = [
     ("npm", re.compile(r"\bnpm_[A-Za-z0-9]{30,}"), True),
     ("Bot de Telegram", re.compile(r"\b\d{8,10}:[\w-]{35}(?![\w-])"), True),
     ("Webhook de Discord", re.compile(r"(?<=/api/webhooks/)\d{8,}/[\w-]{20,}"), True),
-    ("JWT", re.compile(r"\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]*"), True),
+    ("JWT", re.compile(r"(?<![\w-])eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]*"), True),
     ("Bearer", re.compile(r"(?<=[Bb]earer )[\w.~+/-]{12,}=*"), True),
     ("Usuario y contraseña en una URL", re.compile(r"(?<=://)[^\s/:@'\"]{1,80}:[^\s/@'\"]{1,200}(?=@)"), False),
     ("Contraseña", re.compile(WORD + r"['\"]?\s*[=:]\s*['\"](?P<v>[^\s'\"]{6,200})['\"]"), False),
@@ -34,14 +34,15 @@ def fingerprint(value):
 
 
 def _spans(text, code=False):
-    taken = []
+    taken, used = [], bytearray(len(text))
     for kind, rx, random in PATTERNS[:-2] if code else PATTERNS:  # en código, «token=x» sin comillas es una variable
         for m in rx.finditer(text):
             start, end = m.span("v") if "v" in rx.groupindex else m.span()
             value = text[start:end]
             if "v" in rx.groupindex and (CODE.match(value) or "[oculto" in value):
                 continue
-            if not any(s < end and start < e for s, e, *_ in taken):
+            if 1 not in used[start:end]:
+                used[start:end] = bytes([1]) * (end - start)
                 taken.append((start, end, kind, random))
     return sorted(taken)
 

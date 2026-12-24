@@ -24,6 +24,7 @@ PROC_STATES = {1: "ESTABLISHED", 2: "SYN_SENT", 3: "SYN_RCVD", 4: "FIN_WAIT1", 5
 PROC_NET = Path("/proc/net")
 CONSOLES = re.compile(r"^(python|pypy|perl|ruby|php|node|lua)[\d.]*$|^(ba|z|da|k|a|fi)?sh$|^(nc|ncat|netcat|socat)")
 MAX_CMD = 131_072
+HELPERS = {"ss", "lsof", "ps", "journalctl", "openssl", "arp", "init"}  # init: así se ve desde WSL un programa de Windows lanzado por el SOC
 
 
 def user_name():
@@ -55,12 +56,11 @@ class UnixCollector(Collector):
     def scan(self):
         current = self.processes()
         fresh = [pid for pid, p in current.items() if self.procs.get(pid) is not p and (pid not in self.procs or "new" in p or self.procs[pid]["start"] != p["start"])]
-        self.procs = current
+        self.procs, self.tracker.own_pids = current, self.own(current)
         for pid in sorted(fresh, key=lambda x: (current[x].get("ticks", 0), x)):  # primero los padres
             p, parent = current[pid], current.get(current[pid]["ppid"])
             p.pop("new", None)
-            if p["ppid"] in self.tracker.own_pids:  # ss, journalctl, mitmdump...
-                self.tracker.own_pids.add(pid)
+            if pid in self.tracker.own_pids:
                 continue
             if parent:
                 p.update(parent=f"{parent['name']} ({p['ppid']})", parent_path=parent["path"], parent_cmd=parent["cmd"], parent_id=parent.get("id"))
@@ -69,8 +69,15 @@ class UnixCollector(Collector):
                     p["cmd"] = parent["cmd"]
                     continue
             self.tracker.process(p, pid, replay=not self.booted)
-        self.tracker.own_pids = {p for p in self.tracker.own_pids if p in current} | {os.getpid()}
         self.booted = True
+
+    @staticmethod
+    def own(current):
+        """El SOC y las herramientas que usa. Otros programas que cuelguen de él, como el navegador que abre, se vigilan igual."""
+        me, addon = os.getpid(), str(Path(__file__).resolve().parent.parent / "mitm_addon.py")
+        mine = {pid for pid, p in current.items() if p["ppid"] == me and (
+            p["name"] in HELPERS or addon in p["cmd"] or (p.get("raw") and p["raw"] == current.get(me, {}).get("raw")))}
+        return mine | {me} | {pid for pid, p in current.items() if p["ppid"] in mine and addon in p["cmd"]}
 
     def tick(self):
         self.scan()

@@ -98,7 +98,7 @@ class WindowsCollector(Collector):
         p["owner"] = "usuario" if ev["mine"] else "sistema"
         p.update(ppid=ev["ppid"], parent_id=(self.procs.get(ev["ppid"]) or {}).get("id"), local=seen_from_here)
         self.procs[ev["pid"]] = p
-        if ev["ppid"] in self.tracker.own_pids:  # consola del propio agente
+        if ev["ppid"] in self.tracker.own_pids and p["name"].lower() in ("conhost.exe", "csc.exe", "cvtres.exe"):  # consola y compilador del agente
             self.tracker.own_pids.add(ev["pid"])
         self.tracker.process(p, ev["pid"], replay=ev["boot"])
 

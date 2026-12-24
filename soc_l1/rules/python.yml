@@ -182,6 +182,17 @@ falsepositives: [Rutas mal escritas, scripts temporales de otros programas]
 tags: [attack.defense-evasion, attack.t1070.004]
 soc: {key: PY-018, level: 6, group: [Script], title: "{ScriptName} desapareció antes de poder revisarlo"}
 ---
+title: Script de Python que no se pudo revisar
+id: 034f3e1a-22f1-5408-bad3-9c6539e19d35
+description: El código está dañado, es de otra versión de Python, o es demasiado grande o enredado para analizarlo entero. Complicar el código es también una forma de esquivar el análisis.
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: sin_revisar}
+  condition: sel
+falsepositives: [Scripts de Python 2, programas generados automáticamente]
+tags: [attack.defense-evasion, attack.t1027]
+soc: {key: PY-019, level: 7, group: [Script], title: "{ScriptName} no se pudo revisar por completo"}
+---
 title: Python conectado a un puerto poco común de Internet
 id: bee57547-4a9b-51b6-8fbe-6ab9b0336ad2
 logsource: {category: network_connection}

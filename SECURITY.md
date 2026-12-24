@@ -7,4 +7,5 @@ de procesos, y secretos que terminen guardados en la base.
 
 Con `--red` también interesan: entrar sin la clave, robar una sesión o leer datos sin cifrar.
 
-Por diseño, cualquier programa que ya corre con el mismo usuario puede leer el panel y sus datos.
+Por diseño, el panel local no pide clave: cualquier programa de este equipo puede leerlo y cambiar la configuración. En un equipo que
+comparten varias personas con sesiones a la vez, las demás también pueden abrirlo: no lo uses ahí.

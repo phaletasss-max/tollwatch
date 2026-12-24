@@ -13,6 +13,14 @@ if ($Action -eq 'on') {
     catch { Write-Host 'El SOC no esta corriendo. Abri SOC.cmd primero.'; exit 1 }
     try { $pem = [Text.Encoding]::ASCII.GetString((Invoke-WebRequest "http://127.0.0.1:$Port/mitmproxy-ca.pem" -UseBasicParsing).RawContentStream.ToArray()) }
     catch { Write-Host 'No hay certificado de mitmproxy: instala mitmproxy y reinicia el SOC.'; exit 1 }
+    # Otro programa podria estar ocupando el puerto: el certificado tiene que ser igual al archivo de este usuario.
+    $files = @()
+    $local = Join-Path $env:USERPROFILE '.mitmproxy\mitmproxy-ca-cert.pem'
+    if (Test-Path $local) { $files += [IO.File]::ReadAllText($local) }
+    if (Get-Command wsl.exe -ErrorAction SilentlyContinue) { $files += (& wsl.exe -e sh -c 'cat ~/.mitmproxy/mitmproxy-ca-cert.pem' 2>$null) -join '' }
+    if (@($files | ForEach-Object { $_ -replace '\s', '' }) -cnotcontains ($pem -replace '\s', '')) {
+        Write-Host 'El certificado recibido no coincide con el de mitmproxy de este usuario. No se instalo nada.'; exit 1
+    }
     $b64 = $pem -replace '-----[A-Z ]+-----', '' -replace '\s', ''
     $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2(, [Convert]::FromBase64String($b64))
     if (-not (Test-Path $own)) { [void](New-Item $own) }

@@ -12,10 +12,10 @@ from .base import Collector
 IDENTIFIERS = {"sshd": "sshd", "sshd-session": "sshd", "sudo": "sudo", "su": "su", "useradd": "useradd", "usermod": "useradd",
                "groupadd": "useradd", "passwd": "useradd", "CRON": "cron", "cron": "cron", "crontab": "cron", "pkexec": "pkexec"}
 LOG_FILES = ("/var/log/auth.log", "/var/log/secure", "/var/log/messages")
-IP = re.compile(r"\bfrom ([0-9a-fA-F:.]{3,45})\b")
-USER = re.compile(r"\bfor (?:invalid user )?(\S+) from\b|Invalid user (\S+) from")
+# El usuario lo escribe quien intenta entrar y puede contener «from 1.2.3.4 port 1»: vale solo el último origen, el que agrega sshd.
+ORIGIN = re.compile(r"^(.*)\bfrom ([0-9a-fA-F:.]{3,45})(?: port (\d+))?\b(.*)$", re.S)
+USER = re.compile(r"(?:\bfor (?:invalid user )?|Invalid user )(.{1,100}?) $", re.S)
 KEY = re.compile(r"ssh2: ([\w@.-]+) (SHA256:[\w+/=]+)")
-PORT = re.compile(r"\bport (\d+)")
 AUTH_LINE = re.compile(r"^(?:\S+\s+\d+\s[\d:]+|\S+)\s+\S+\s+([\w./-]+?)(?:\[\d+\])?:\s(.*)$")
 
 
@@ -27,8 +27,9 @@ def log_event(identifier, message):
 
 
 def ssh_fields(message):
-    ip, user, key, port = IP.search(message), USER.search(message), KEY.search(message), PORT.search(message)
-    return {"SourceIp": ip[1] if ip else "", "User": (user[1] or user[2]) if user else "", "SourcePort": port[1] if ip and port else "",
+    origin = ORIGIN.match(message[:2000])
+    user, key = (USER.search(origin[1]), KEY.search(origin[4])) if origin else (None, None)
+    return {"SourceIp": origin[2] if origin else "", "User": user[1] if user else "", "SourcePort": (origin[3] or "") if origin else "",
             "KeyFingerprint": key[2] if key else "", "KeyType": key[1] if key else ""}
 
 

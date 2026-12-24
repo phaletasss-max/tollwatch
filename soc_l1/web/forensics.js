@@ -5,7 +5,7 @@ const INDICATORS = {
   descarga_y_ejecuta: 'Descarga código y lo ejecuta', robo_y_envio: 'Nombra archivos con claves y envía datos', lee_credenciales: 'Nombra archivos con claves o contraseñas',
   cifrado_masivo: 'Cifra archivos en masa', registra_teclas: 'Registra las teclas', espia_pantalla: 'Captura pantalla o cámara y envía datos', persistencia: 'Se instala en el arranque automático',
   inyecta_memoria: 'Carga código en memoria', escanea_red: 'Escanea puertos o equipos', fuerza_bruta: 'Prueba accesos en serie', borrado_masivo: 'Borra carpetas completas',
-  ya_no_existe: 'El archivo desapareció antes de poder leerlo', evita_analisis: 'Comprueba si lo están analizando', canal_encubierto: 'Usa un canal habitual para sacar datos',
+  sin_revisar: 'No se pudo revisar por completo', ya_no_existe: 'El archivo desapareció antes de poder leerlo', evita_analisis: 'Comprueba si lo están analizando', canal_encubierto: 'Usa un canal habitual para sacar datos',
 };
 const F = {
   when: t => t ? new Date(t * 1000).toLocaleString('es', { hour12: false, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '',

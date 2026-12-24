@@ -13,7 +13,7 @@ from pathlib import Path
 from .tokens import find, redact
 
 PYTHON = re.compile(r"^(?:python|pypy)[\d.]*w?(?:\.exe)?$", re.I)
-MAX_BYTES, MAX_MODULES, MAX_LAYERS = 1_000_000, 10, 4
+MAX_BYTES, MAX_HASH, MAX_MODULES, MAX_LAYERS, MAX_HIDDEN, MAX_NODES = 1_000_000, 200_000_000, 10, 4, 40, 400_000
 DECODERS = {"base64.b64decode", "base64.urlsafe_b64decode", "base64.standard_b64decode", "base64.b32decode", "base64.b85decode", "base64.a85decode",
             "zlib.decompress", "gzip.decompress", "bz2.decompress", "lzma.decompress", "marshal.loads", "bytes.fromhex", "bytearray.fromhex",
             "binascii.unhexlify", "binascii.a2b_base64", "codecs.decode"}
@@ -60,19 +60,29 @@ def target(argv):
     return "entrada", ""
 
 
+class TooComplex(Exception):
+    """El código agota el presupuesto de análisis: se informa, no se deja pasar en silencio."""
+
+
 def read(path):
-    """Contenido de un archivo común, sin colgarse con tuberías ni dispositivos."""
+    """(contenido hasta el tope, SHA-256 del archivo entero, tamaño), sin colgarse con tuberías ni dispositivos."""
     fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
     with os.fdopen(fd, "rb") as f:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise OSError("no es un archivo común")
-        return f.read(MAX_BYTES)
+        head = f.read(MAX_BYTES)
+        h, size = hashlib.sha256(head), len(head)
+        while size < MAX_HASH and (block := f.read(1 << 20)):
+            h.update(block)
+            size += len(block)
+        return head, h.hexdigest(), size
 
 
 class Code:
     """Un módulo ya analizado: llamadas con su nombre real, textos y asignaciones."""
 
-    def __init__(self, tree):
+    def __init__(self, tree, budget):
+        self.budget = budget
         self.alias, self.assigned, self.calls, self.texts, self.looped = {}, {}, [], [], set()
         docs = set()
         for n in ast.walk(tree):
@@ -115,12 +125,21 @@ class Code:
                 return f"{self.name(n.args[0])}.{attr}" if isinstance(attr, str) else "?"
         return "?"
 
-    def expand(self, node, depth=5):
-        """Todos los nodos de una expresión, siguiendo las variables hasta su asignación."""
-        for n in ast.walk(node):
-            yield n
-            if isinstance(n, ast.Name) and depth and n.id in self.assigned:
-                yield from self.expand(self.assigned[n.id], depth - 1)
+    def spend(self, n=1):
+        self.budget["nodes"] -= n
+        if self.budget["nodes"] < 0:
+            raise TooComplex
+
+    def expand(self, node):
+        """Todos los nodos de una expresión, siguiendo cada variable una sola vez hasta su asignación."""
+        todo, seen = [node], set()
+        while todo:
+            for n in ast.walk(todo.pop()):
+                self.spend()
+                yield n
+                if isinstance(n, ast.Name) and n.id in self.assigned and n.id not in seen:
+                    seen.add(n.id)
+                    todo.append(self.assigned[n.id])
 
     def uses(self, call, names):
         return any(isinstance(n, ast.Call) and n is not call and self.name(n.func) in names
@@ -128,6 +147,7 @@ class Code:
 
     def value(self, n, depth=8):
         """Valor de una expresión hecha solo de constantes y decodificadores conocidos. None si no se puede saber."""
+        self.spend()
         if depth < 0:
             return None
         if isinstance(n, ast.Constant):
@@ -165,12 +185,20 @@ class Code:
         return None
 
 
-def analyze(source, label="", layer=0):
-    """{'findings': [{id, line, code}], 'hosts': [...]} para un texto de Python."""
+def analyze(source, label="", layer=0, budget=None):
+    """{'findings': [{id, line, code}], 'hosts': [...]} para un texto de Python. 'error' si no se pudo revisar entero."""
+    budget = budget or {"nodes": MAX_NODES, "hidden": MAX_HIDDEN}
+    try:
+        return _analyze(source, label, layer, budget)
+    except (TooComplex, RecursionError, MemoryError):
+        return {"findings": [], "hosts": [], "error": "el código es demasiado complejo para revisarlo entero"}
+
+
+def _analyze(source, label, layer, budget):
     text = source.decode("utf-8", "replace") if isinstance(source, bytes) else source
     try:
-        code = Code(ast.parse(text.replace("\0", "")))
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        code = Code(ast.parse(text.replace("\0", "")), budget)
+    except (SyntaxError, ValueError):
         return {"findings": [], "hosts": [], "error": "no se pudo interpretar el código (¿Python 2 o dañado?)"}
     lines, found, extra = text.splitlines(), {}, []
 
@@ -214,7 +242,10 @@ def analyze(source, label="", layer=0):
                 add("descarga_y_ejecuta", n)
             hidden = code.value(n.args[0])
             if hidden and layer < MAX_LAYERS and name != "compile":
-                extra.append(analyze(hidden, f"{label} (capa {layer + 1} oculta)".strip(), layer + 1))
+                budget["hidden"] -= 1
+                if budget["hidden"] < 0:
+                    raise TooComplex
+                extra.append(_analyze(hidden, f"{label} (capa {layer + 1} oculta)".strip(), layer + 1, budget))
         elif name in RUN and code.uses(n, DOWNLOAD):
             add("descarga_y_ejecuta", n)
     if get and run and method("chmod"):
@@ -291,10 +322,11 @@ def self_pipe(code, node):
 def inspect(argv, cwd="", stdin="", local=Path):
     """Informe del script que corre un proceso de Python. local() traduce rutas de Windows vistas desde WSL."""
     kind, what = target(argv)
-    out = {"kind": kind, "path": "", "sha256": "", "size": 0, "findings": [], "hosts": [], "tokens": [], "error": ""}
+    out = {"kind": kind, "path": "", "sha256": "", "identity": "", "size": 0, "findings": [], "hosts": [], "tokens": [], "error": ""}
     try:
         if kind == "-c":
             source = what.encode("utf-8", "replace")
+            sha, size = hashlib.sha256(source).hexdigest(), len(source)
         else:
             if kind == "-m":
                 out["path"] = f"módulo {what}"
@@ -315,27 +347,43 @@ def inspect(argv, cwd="", stdin="", local=Path):
                 if path.is_dir():
                     path = path / "__main__.py"
             out["path"] = str(path)
-            source = read(path)
+            source, sha, size = read(path)
     except (OSError, ValueError) as e:
         out["error"] = f"no se pudo leer: {getattr(e, 'strerror', None) or e}"
         if isinstance(e, FileNotFoundError):  # se borró apenas arrancó, o la ruta estaba mal escrita
             out.update(path=out["path"] or what, findings=[{"id": "ya_no_existe", "line": 0, "file": "", "code": ""}])
         return out
-    out.update(sha256=hashlib.sha256(source).hexdigest(), size=len(source), tokens=find(source.decode("utf-8", "replace"), "código del script", code=True))
+    out.update(sha256=sha, size=size, tokens=find(source.decode("utf-8", "replace"), "código del script", code=True))
     result = analyze(source)
     out.update(findings=result["findings"], hosts=result["hosts"], error=result.get("error", ""))
+    if size > len(source):
+        out["error"] = "el archivo es muy grande: solo se revisó el comienzo"
+    parts = [sha]
     # Módulos propios al lado del script: es fácil esconder ahí la parte peligrosa
-    if kind != "-c" and not result.get("error"):
-        folder, names = Path(out["path"]).parent, re.findall(rb"^\s*(?:import|from)\s+(\w+)", source, re.M)
-        for name in list(dict.fromkeys(n.decode() for n in names))[:MAX_MODULES * 4]:
-            module = folder / f"{name}.py"
-            if module.is_file() and MAX_MODULES > len(out.setdefault("modules", [])):
-                out["modules"].append(module.name)
-                try:
-                    more = analyze(read(module), module.name)
-                except OSError:
-                    continue
-                known = {f["id"] for f in out["findings"]}
-                out["findings"] += [f for f in more["findings"] if f["id"] not in known]
-                out["hosts"] = list(dict.fromkeys(out["hosts"] + more["hosts"]))[:20]
+    if kind != "-c":
+        folder, names = Path(out["path"]).parent, []
+        for how, rest in re.findall(rb"^[ \t]*(import|from)[ \t]+([^\n;#]{1,500})", source, re.M):  # «import os, otro» trae dos
+            names += [m[1] for m in (re.match(rb"\s*(\w+)", x) for x in (rest.split(b",") if how == b"import" else [rest])) if m]
+        found = [m for n in dict.fromkeys(n.decode() for n in names) for m in (folder / f"{n}.py", folder / n / "__init__.py") if m.is_file()]
+        out["modules"] = [str(m.relative_to(folder)) for m in found[:MAX_MODULES]]
+        if len(found) > MAX_MODULES:
+            out["error"] = out["error"] or "tiene muchos módulos propios: solo se revisaron los primeros"
+        for i, module in enumerate(found):
+            try:
+                source, sha, size = read(module)
+            except OSError:
+                continue
+            parts.append(sha)  # aunque no se revise, si cambia se pierde el permiso
+            if i >= MAX_MODULES:
+                continue
+            more = analyze(source, out["modules"][i])
+            if more.get("error") or size > len(source):
+                out["error"] = out["error"] or f"no se pudo revisar entero el módulo {out['modules'][i]}"
+            known = {f["id"] for f in out["findings"]}
+            out["findings"] += [f for f in more["findings"] if f["id"] not in known]
+            out["hosts"] = list(dict.fromkeys(out["hosts"] + more["hosts"]))[:20]
+    # Lo que se permite es el script junto con sus módulos: cambiar cualquiera anula el permiso
+    out["identity"] = parts[0] if len(parts) == 1 else hashlib.sha256("".join(parts).encode()).hexdigest()
+    if out["error"]:
+        out["findings"].append({"id": "sin_revisar", "line": 0, "file": "", "code": ""})
     return out

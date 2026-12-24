@@ -140,7 +140,7 @@ class Detector:
         prefix = f"{ev['Count']} eventos. " if rule.correlation else ""
         evidence = {k: redact(str(v))[:1500] for k, v in ev.items() if k[0] != "_" and v not in ("", None)}
         self.store.add_alert({
-            "fp": "|".join([rule.key, ev["_src"], *(str(ev.get(g) or "").lower() for g in group)]),
+            "fp": "|".join([rule.key, ev["_src"], *(redact(str(ev.get(g) or "")).lower() for g in group)]),
             "rule": rule.key, "sev": severity(level), "level": level, "src": ev["_src"], "cat": ev["_cat"], "proc_id": ev.get("_proc"),
             "title": redact(render(rule.template, ev))[:300], "detail": redact(f"{prefix}{summary}")[:1500],
             "description": rule.description,

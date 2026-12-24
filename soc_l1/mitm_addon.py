@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from soc_l1.tokens import find, fingerprint  # noqa: E402
+from soc_l1.tokens import find, fingerprint, redact  # noqa: E402
 
 SECRET = re.compile(r"pass|pwd|token|secret|auth|key|sig|session|code|jwt|credential", re.I)
 SECRET_HEADERS = re.compile(r"cookie|authorization|token|secret|api-?key|session|csrf|xsrf", re.I)
@@ -23,14 +23,22 @@ opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def redact_path(path):
     parts = urlsplit(path)
     if not parts.query:
-        return parts.path[:2000]
+        return redact(parts.path)[:2000]
     pairs = parse_qsl(parts.query, keep_blank_values=True)
     query = "&".join(f"{quote(k)}={'[oculto]' if SECRET.search(k) else quote(v)}" for k, v in pairs)
-    return f"{parts.path}?{query}"[:2000]
+    return redact(f"{parts.path}?{query}")[:2000]
+
+
+def header_value(v):
+    """Referer y Location llevan direcciones completas, con sus parámetros."""
+    if "?" in v and re.match(r"https?://|/", v, re.I):
+        base, _, query = v.partition("?")
+        v = base + redact_path("?" + query.partition("#")[0])
+    return redact(v)[:500]
 
 
 def headers(message):
-    return json.dumps([[k, "[oculto]" if SECRET_HEADERS.search(k) else v[:500]]
+    return json.dumps([[k, "[oculto]" if SECRET_HEADERS.search(k) else header_value(v)]
                        for k, v in message.headers.items()], ensure_ascii=False)
 
 
