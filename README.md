@@ -178,6 +178,10 @@ Linux y macOS hay que configurar a mano el proxy `127.0.0.1:8890` y el certifica
 Salvo que uses `--red`, el panel solo escucha en `127.0.0.1`. Nada se envía afuera, salvo las consultas de DNS inverso y la descarga de listas cuando la pedís.
 La base guarda líneas de comando y URLs, que pueden incluir datos sensibles: no la compartas sin revisarla.
 
+## Estado
+
+Lo que falta probar y hacer está en [docs/PENDIENTES.md](docs/PENDIENTES.md).
+
 ## Licencia
 
 [MIT](LICENSE). Usalo solo en equipos propios o con autorización. MITRE ATT&CK® es una marca de The MITRE Corporation. Las listas de amenazas
