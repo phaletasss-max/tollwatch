@@ -1,0 +1,78 @@
+title: Mucha CPU desde una carpeta temporal
+id: 0b6f7c52-6b0e-5b0a-9f0c-3f1f5c9f1a01
+description: Un programa ubicado en una carpeta temporal o de descargas lleva más de 10 minutos usando la CPU sin parar. Así se comporta un minero de criptomonedas.
+logsource: {category: resource_usage}
+detection:
+  busy: {CpuCores|gte: 0.9, BusyMinutes|gte: 10}
+  folder: {Image|re: '(?i)[\\/](te?mp|downloads|descargas|shm)[\\/]'}
+  condition: busy and folder
+falsepositives: [Instaladores, compilaciones hechas en una carpeta temporal]
+tags: [attack.impact, attack.t1496]
+soc: {key: CON-001, level: 12, title: "Posible minero: {ProcessName} usa {CpuPercent} % de la CPU desde una carpeta temporal"}
+---
+title: Mucha CPU en un programa sin firma válida
+id: 0b6f7c52-6b0e-5b0a-9f0c-3f1f5c9f1a02
+description: Un programa sin firma digital, o con la firma rota, lleva más de 10 minutos usando la CPU sin parar.
+logsource: {category: resource_usage, product: windows}
+detection:
+  busy: {CpuCores|gte: 0.9, BusyMinutes|gte: 10, SignatureStatus: [unsigned, invalid]}
+  folder: {Image|re: '(?i)[\\/](te?mp|downloads|descargas|shm)[\\/]'}
+  condition: busy and not folder
+falsepositives: [Herramientas de desarrollo, juegos y programas propios sin firmar]
+tags: [attack.impact, attack.t1496]
+soc: {key: CON-002, level: 7, title: "{ProcessName} no tiene firma válida y usa {CpuPercent} % de la CPU"}
+---
+title: CPU muy por encima de lo habitual
+id: 0b6f7c52-6b0e-5b0a-9f0c-3f1f5c9f1a03
+description: Durante 5 minutos el programa usó al menos el triple de la CPU que suele usar en este equipo.
+logsource: {category: resource_usage}
+detection:
+  sel: {CpuTimes|gte: 3, CpuCores|gte: 0.9}
+  condition: sel
+falsepositives: [Un trabajo pesado que no hacés seguido, una actualización, una página web exigente]
+tags: [attack.impact, attack.t1496]
+soc: {key: CON-003, level: 5, title: "{ProcessName} usa {CpuTimes} veces su CPU habitual"}
+---
+title: Un programa acapara la CPU
+id: 0b6f7c52-6b0e-5b0a-9f0c-3f1f5c9f1a04
+description: Un solo programa usa más de la mitad de la CPU del equipo desde hace al menos 15 minutos.
+logsource: {category: resource_usage}
+detection:
+  sel: {CpuPercent|gte: 50, BusyMinutes|gte: 15}
+  condition: sel
+falsepositives: [Compilar, exportar video, jugar, entrenar modelos]
+tags: [attack.impact, attack.t1496]
+soc: {key: CON-004, level: 6, title: "{ProcessName} acapara la CPU: {CpuPercent} % desde hace más de 15 minutos"}
+---
+title: Memoria muy por encima de lo habitual
+id: 0b6f7c52-6b0e-5b0a-9f0c-3f1f5c9f1a05
+description: El programa ocupa al menos el doble de la memoria que suele ocupar en este equipo.
+logsource: {category: resource_usage}
+detection:
+  sel: {MemoryTimes|gte: 2, MemoryMB|gte: 1500}
+  condition: sel
+falsepositives: [Archivos o proyectos más grandes que de costumbre, muchas pestañas abiertas]
+tags: [attack.impact, attack.t1496]
+soc: {key: CON-005, level: 4, title: "{ProcessName} usa {MemoryTimes} veces su memoria habitual ({MemoryMB} MB)"}
+---
+title: Memoria que no deja de crecer
+id: 0b6f7c52-6b0e-5b0a-9f0c-3f1f5c9f1a06
+description: La memoria del programa subió sin bajar nunca durante media hora. Suele ser un error del programa, y termina frenando el equipo.
+logsource: {category: resource_usage}
+detection:
+  sel: {MemoryGrowthMB|gte: 500}
+  condition: sel
+falsepositives: [Cargas de datos grandes]
+tags: [attack.impact]
+soc: {key: CON-006, level: 4, title: "La memoria de {ProcessName} no deja de crecer"}
+---
+title: Escritura intensa y sostenida
+id: 0b6f7c52-6b0e-5b0a-9f0c-3f1f5c9f1a07
+description: El programa escribió más de 50 MB por segundo durante 5 minutos. Puede ser una copia grande, o un cifrado masivo de archivos.
+logsource: {category: resource_usage}
+detection:
+  sel: {WriteMBs|gte: 50}
+  condition: sel
+falsepositives: [Descargas, copias de seguridad, máquinas virtuales, compilaciones]
+tags: [attack.impact, attack.t1486]
+soc: {key: CON-007, level: 7, title: "{ProcessName} escribe {WriteMBs} MB por segundo desde hace 5 minutos"}

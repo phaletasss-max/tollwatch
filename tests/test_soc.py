@@ -31,6 +31,7 @@ from soc_l1.playbooks import PLAYBOOKS
 from soc_l1.policy import validate
 from soc_l1.sigma import Rule, RuleError, RuleSet, severity
 from soc_l1.store import Store, ptr_domain
+from soc_l1.usage import EVERY, LEARN, WINDOW
 
 RULES = ROOT / "soc_l1/rules"
 
@@ -726,6 +727,74 @@ class ServerTest(unittest.TestCase):
                 code = p.wait(30)
             if os.name != "nt":
                 self.assertEqual(code, 0)
+
+
+class UsageTest(Base):
+    MB = 1 << 20
+
+    def run_for(self, tracker, seconds, cpu=0., mem=100, write=0, proc=None, start=None):
+        """Simula mediciones cada 5 s de un solo proceso que usa `cpu` núcleos."""
+        u = tracker.usage
+        p = {**NO_PROC, "name": "app", "path": "/opt/app", "cmd": "app --token=SECRETO123456", "owner": "usuario", **(proc or {})}
+        self.clock = start or getattr(self, "clock", 1_000_000)
+        self.spent = getattr(self, "spent", 0)
+        for i in range(int(seconds / EVERY)):
+            self.clock += EVERY
+            self.spent += cpu * EVERY
+            size = mem(i) if callable(mem) else mem
+            u.sample({50: ("s", self.spent, size * self.MB, 0, int(write * self.clock * self.MB), "app")}, lambda pid: p, 4, 8192 * self.MB, None, self.clock)
+        return u.view()["rows"][0]
+
+    def test_mide_y_aprende(self):
+        t = self.tracker("linux")
+        row = self.run_for(t, 60, cpu=2, mem=512, write=3)
+        self.assertEqual((row["cpu"], row["mem"], row["mem_pct"], round(row["write"]), row["usual_cpu"]), (50, 512, 6.2, 3, None))
+        row = self.run_for(t, WINDOW * (LEARN + 1), cpu=.2)
+        self.assertEqual((row["state"], row["usual_cpu"]), ("normal", 5))
+        self.assertFalse({a for a in self.alerts() if a.startswith("CON")})
+        row = self.run_for(t, WINDOW + 60, cpu=2)
+        self.assertEqual((row["state"], t.usage.odd()), ("anomalo", 1))
+        self.assertIn("CON-003", self.alerts())
+        self.assertEqual(self.run_for(t, 3600, cpu=2)["state"], "anomalo")  # una hora de abuso no lo vuelve habitual
+        again = Tracker(t.src, "linux", self.store, self.det)  # lo aprendido sobrevive a un reinicio
+        self.assertEqual(self.run_for(again, 60, cpu=.2)["state"], "normal")
+        d = t.usage.detail(row["id"])
+        self.assertNotIn("SECRETO123456", json.dumps(d))
+        self.assertGreater(len(d["history"]), 50)
+        self.assertIsNone(t.usage.detail("otro"))
+
+    def test_reglas_de_consumo(self):
+        for want, seconds, kw in (("CON-001", 1000, {"cpu": 1, "proc": {"path": "/tmp/x/app"}}), ("CON-004", 1300, {"cpu": 3}), ("CON-007", 400, {"write": 80}),
+                                  ("CON-006", WINDOW * 8, {"mem": lambda i: 100 + 3 * i})):
+            with self.subTest(want):
+                self.tearDown()
+                self.setUp()
+                self.clock, self.spent = 1_000_000, 0
+                self.run_for(self.tracker("linux"), seconds, **kw)
+                self.assertIn(want, self.alerts())
+
+    def test_no_avisa_de_mas(self):
+        t = self.tracker("linux")
+        self.run_for(t, 1300, cpu=3, proc={"owner": "sistema"})
+        t.own_pids = {50}
+        self.assertTrue(self.run_for(t, 1300, cpu=3)["soc"])
+        self.assertEqual({a for a in self.alerts() if a.startswith("CON")}, set())
+        row = self.run_for(t, 60, cpu=0, start=self.clock + 9999)  # suspensión: no se inventa un pico
+        self.assertEqual(row["cpu"], 0)
+
+    def test_pid_reusado_y_ps_de_macos(self):
+        t = self.tracker("linux")
+        for start, cpu, now in (("a", 500, 1000), ("b", 1, 1005)):
+            t.usage.sample({9: (start, cpu, 0, 0, 0, "x")}, lambda pid: NO_PROC, 4, now=now)
+        self.assertEqual(t.usage.view()["rows"][0]["cpu"], 5)
+        rows = LsofCollector.parse_usage("  1  2048 1-02:03:04 /sbin/launchd" + chr(10) + " 7 10 3:05.50 /Applications/Mi App/x", {})
+        self.assertEqual((rows[1][1:3], rows[7][1], rows[7][5]), ((93784, 2097152), 185.5, "x"))
+
+    @unittest.skipUnless(sys.platform == "linux", "lee /proc")
+    def test_consumo_real(self):
+        rows, memory, used = LinuxCollector.consumption()
+        self.assertGreater(rows[os.getpid()][2], 1 << 20)
+        self.assertTrue(0 < used < memory)
 
 
 if __name__ == "__main__":

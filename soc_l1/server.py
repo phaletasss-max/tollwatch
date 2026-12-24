@@ -1,4 +1,4 @@
-"""SOC nivel 1: servidor web local, recolectores y proxy."""
+"""TollWatch: servidor web local, recolectores y proxy."""
 import argparse
 import json
 import os
@@ -33,14 +33,14 @@ ROOT = PKG.parent
 def data_dir():
     if os.environ.get("SOC_DATA"):
         return Path(os.environ["SOC_DATA"])
-    if os.name == "nt":
+    if os.name == "nt":  # se conserva el nombre original de la carpeta para no perder los datos
         return Path(os.environ["LOCALAPPDATA"]) / "soc-l1"
     return Path.home() / ".local/share/soc-l1"
 
 
 DATA = data_dir()
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/charts.js": ("charts.js", "text/javascript"), "/panel.js": ("panel.js", "text/javascript"),
+          "/charts.js": ("charts.js", "text/javascript"), "/panel.js": ("panel.js", "text/javascript"), "/usage.js": ("usage.js", "text/javascript"),
           "/carretera": ("road.html", "text/html"), "/road.js": ("road.js", "text/javascript"), "/road.css": ("road.css", "text/css"),
           "/forensics.js": ("forensics.js", "text/javascript"), "/config": ("config.html", "text/html"),
           "/config.js": ("config.js", "text/javascript"), "/config.css": ("config.css", "text/css"),
@@ -212,6 +212,12 @@ class Soc:
         return {"rules": [{**r.info(), "level": level(r), "sev": severity(level(r)), "default": r.level, "matrix": pairs(r.tactics, r.techniques), "enabled": r.key not in off, "hits": hits.get(r.key, 0)} for r in self.rules.rules],
                 "errors": self.rules.errors, "techniques": TECHNIQUES}
 
+    def usage(self, rid=None):
+        if rid:
+            return next((d for t in self.trackers for d in [t.usage.detail(rid)] if d), None)
+        views = [t.usage.view() for t in self.trackers]
+        return {"sources": [v["source"] for v in views], "rows": [r for v in views for r in v["rows"]]}
+
     def state(self, q):
         def rev(name):
             return int(q.get(name, ["0"])[0])
@@ -226,7 +232,7 @@ class Soc:
             "status": {"sources": [{**c.status, "every": c.every} for c in list(self.collectors)],
                        "proxy": {"name": "Proxy", "ok": proxy_ok, "last": self.last_http, "port": self.cfg["proxy_port"], "off": not self.proxy,
                                  "msg": "activo" if proxy_ok else "detenido (ver proxy.log)" if self.proxy else "desactivado"},
-                       "iocs": len(self.iocs), "rules": len(self.rules.rules), "sla": self.cfg["sla_minutes"]}}
+                       "iocs": len(self.iocs), "rules": len(self.rules.rules), "odd_usage": sum(t.usage.odd() for t in self.trackers), "sla": self.cfg["sla_minutes"]}}
 
 
 def make_handler(soc, access=None, port=None):
@@ -298,6 +304,9 @@ def make_handler(soc, access=None, port=None):
                     self.json(200, soc.store.stats(parse_qs(url.query)["range"][0]))
                 elif url.path == "/api/policy":
                     self.json(200, soc.policy_view())
+                elif url.path == "/api/usage":
+                    d = soc.usage(parse_qs(url.query).get("id", [None])[0])
+                    self.json(200 if d else 404, d)
                 elif url.path == "/api/forensics":
                     q = parse_qs(url.query)
                     d = forensics.build(soc, q["kind"][0], int(q["id"][0]))
@@ -386,7 +395,7 @@ def update_iocs():
     failed = 0
     for name, url in FEEDS.items():
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": f"soc-l1/{__version__}"})
+            req = urllib.request.Request(url, headers={"User-Agent": f"tollwatch/{__version__}"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 data = r.read(50_000_000)
             (target / f"{name}.txt").write_bytes(data)
@@ -417,7 +426,7 @@ def open_browser(url):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="soc-l1", description="Monitor de seguridad local para un usuario sin privilegios.")
+    ap = argparse.ArgumentParser(prog="tollwatch", description="Monitor de seguridad local para un usuario sin privilegios.")
     ap.add_argument("--sin-proxy", action="store_true", help="no iniciar mitmproxy")
     ap.add_argument("--abrir", action="store_true", help="abrir el panel en el navegador")
     ap.add_argument("--red", nargs="?", const="0.0.0.0", metavar="IP", help="permitir que otros dispositivos de la red abran el panel, con HTTPS y clave")
@@ -459,7 +468,7 @@ def main():
             signal.signal(getattr(signal, name), lambda *_: threading.Thread(target=httpd.shutdown).start())
     soc.start()
     start_url = f"http://127.0.0.1:{cfg['web_port']}"
-    print(f"SOC nivel 1 en {start_url}")
+    print(f"TollWatch en {start_url}")
     print(f"  {len(soc.rules.rules)} reglas, {len(soc.iocs)} indicadores. Datos en {DATA}")
     if soc.rules.errors:
         print(f"  {len(soc.rules.errors)} reglas no se pudieron cargar: detalle con --check-rules")

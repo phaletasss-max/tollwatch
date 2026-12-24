@@ -148,6 +148,13 @@ class WindowsCollector(Collector):
         self.procs = {k: v for k, v in self.procs.items() if k in live}
         self.status.update(ok=True, msg="activo", last=time.time())
 
+    def on_use(self, ev):
+        rows = {}
+        for row in ev["rows"] or []:
+            pid, start, cpu, mem, read, write, name = row.split("|", 6)
+            rows[int(pid)] = (start, int(cpu) / 1e7, int(mem), int(read), int(write), name)
+        self.tracker.usage.sample(rows, lambda pid: {**self.proc(pid), "owner": self.proc(pid)["owner"].replace("desconocido", "sistema")}, ev["cpus"], ev["total"], ev["total"] - ev["free"])
+
     def proc(self, pid):
         if pid == 4:
             return {**NO_PROC, "name": "System", "owner": "sistema"}

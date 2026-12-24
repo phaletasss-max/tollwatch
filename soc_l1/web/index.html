@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SOC nivel 1</title>
+<title>TollWatch</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
-  <strong class="brand">SOC <span>nivel 1</span></strong>
+  <strong class="brand">TollWatch <span>panel</span></strong>
   <nav id="tabs">
     <button data-tab="panel">Panel</button>
     <button data-tab="alerts">Alertas <b id="n-alerts"></b></button>
     <button data-tab="flows">Conexiones <b id="n-flows"></b></button>
+    <button data-tab="usage">Consumo <b id="n-usage"></b></button>
     <button data-tab="http">HTTP <b id="n-http"></b></button>
     <button data-tab="ports">Puertos <b id="n-ports"></b></button>
     <button data-tab="rules">Reglas <b id="n-rules"></b></button>
@@ -32,6 +33,7 @@
   <button id="logout" hidden>Salir</button>
 </div>
 <div id="panel" hidden></div>
+<div id="summary" hidden></div>
 <main>
   <div id="list" tabindex="0"><table><thead></thead><tbody></tbody></table><p id="empty" hidden></p></div>
   <aside id="detail" hidden></aside>
@@ -40,6 +42,7 @@
 <script src="/forensics.js"></script>
 <script src="/charts.js"></script>
 <script src="/app.js"></script>
+<script src="/usage.js"></script>
 <script src="/panel.js"></script>
 </body>
 </html>

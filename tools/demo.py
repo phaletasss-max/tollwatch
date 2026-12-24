@@ -1,4 +1,5 @@
 """SOC de demostración: datos inventados, sin recolectores ni proxy."""
+import math
 import os
 import random
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 os.environ["SOC_DATA"] = tempfile.mkdtemp(prefix="soc-demo-")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from soc_l1 import server
+from soc_l1.collectors.base import NO_PROC
 from soc_l1.collectors.logs import log_event
 
 random.seed(4)
@@ -52,6 +54,29 @@ def discover(self):
         d.event({**l.base("log"), **log_event("sshd", f"Failed password for invalid user u{i} from 198.51.100.23 port 4{i} ssh2")}, now - 1500 + i * 5)
     d.event({**l.base("file_event"), "TargetFilename": "/home/x/.ssh/authorized_keys", "Action": "modificado"}, now - 1300)
     d.event({**l.base("suricata"), "Signature": "Demo: posible explotación web", "AlertSeverity": 2, "SourceIp": "198.51.100.23", "DestinationIp": "192.0.2.5", "DestinationPort": 80}, now - 1200)
+    programs = [("chrome.exe", r"C:\App\chrome.exe", 14, .06, 160, "usuario"), ("Teams.exe", r"C:\App\Teams.exe", 5, .05, 210, "usuario"), ("code.exe", r"C:\App\code.exe", 8, .07, 170, "usuario"),
+                ("MsMpEng.exe", "", 1, .2, 260, "sistema"), ("node.exe", r"C:\App\node.exe", 3, .04, 120, "usuario"), ("explorer.exe", r"C:\Windows\explorer.exe", 1, .03, 140, "usuario"),
+                ("raro.exe", r"C:\Users\x\Downloads\raro.exe", 1, .05, 60, "usuario")]
+    procs, used, rows = {}, {}, {}
+    for n, (name, path, count, *_, owner) in enumerate(programs):
+        for i in range(count):
+            procs[1000 + n * 100 + i * 4] = {**NO_PROC, "name": name, "path": path, "cmd": f'"{path}"' if path else "", "owner": owner, "signer": "SIN FIRMA" if name == "raro.exe" else "Acme"}
+
+    def measure(t):
+        for pid in procs:
+            name, _, count, cpu, mem, _ = programs[(pid - 1000) // 100]
+            hot = 5 if name == "raro.exe" and t > now - 900 else cpu * (1 + math.sin(t / 400 + pid)) * random.uniform(.5, 1.5)
+            used[pid] = used.get(pid, 0) + hot * 5
+            rows[pid] = ("1", used[pid], mem * (1 + .1 * math.sin(t / 900 + pid)) * 1048576, 0, used[pid] * 200000, name)
+        w.usage.sample(dict(rows), procs.get, 12, 32 << 30, (13 + math.sin(t / 700)) * (1 << 30), t)
+    for i in range(1800, -1, -1):
+        measure(now - i * 5)
+
+    def usage():
+        while True:
+            time.sleep(5)
+            measure(time.time())
+    threading.Thread(target=usage, daemon=True).start()
     self.store.triage(2, "escalada", "Revisar origen con el router")
     self.store.triage(4, "en_curso", "")
 

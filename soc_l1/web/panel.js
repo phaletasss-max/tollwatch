@@ -38,7 +38,7 @@ function levelScale(level, w = 400) {
   root.append(svg('path', { d: `M${m - 6},4H${m + 6}L${m},15Z`, class: 'marker' }));
   return root;
 }
-function goTo(name, filter) { tab = name; filters[name] = filter; Tip.hide(); renderBar(); renderAll(); }
+function goTo(name, filter) { tab = name; order = null; filters[name] = filter; Tip.hide(); renderBar(); renderAll(); }
 
 const legend = items => el('div', { class: 'legend' }, ...items.map(([n, cls]) => el('span', {}, el('i', { class: 'key f-' + cls }), n)));
 const table = (heads, rows) => el('div', { class: 'tablebox' }, el('table', {}, el('thead', {}, el('tr', {}, ...heads.map((h, i) => el('th', { class: i ? 'num' : null }, h)))),

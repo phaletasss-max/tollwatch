@@ -66,7 +66,7 @@ class Access:
             raise RuntimeError("hace falta el programa openssl para crear el certificado, o indicar tls_cert y tls_key en config.json")
         names = f"subjectAltName=DNS:{socket.gethostname()},DNS:localhost,IP:127.0.0.1,IP:{lan_ip()}"
         r = subprocess.run([openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", str(CERT_DAYS),
-                            "-subj", "/CN=SOC-L1", "-addext", names, "-addext", "extendedKeyUsage=serverAuth", "-keyout", str(key), "-out", str(cert)],
+                            "-subj", "/CN=TollWatch", "-addext", names, "-addext", "extendedKeyUsage=serverAuth", "-keyout", str(key), "-out", str(cert)],
                            capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=60)
         if r.returncode:
             raise RuntimeError("openssl no pudo crear el certificado: " + r.stderr.strip()[-200:])

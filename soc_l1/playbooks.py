@@ -46,10 +46,15 @@ PLAYBOOKS = {
     "LOG": ["Leer el evento completo en la evidencia.",
             "Confirmar si corresponde a una tarea de administración planificada.",
             "Buscar otras alertas del mismo período antes de cerrar."],
+    "USAGE": ["Abrir Consumo, buscar el programa y ver desde cuándo usa tanto y en qué procesos.",
+              "Preguntarse si lo explica algo que estás haciendo: compilar, una descarga, una videollamada, una actualización.",
+              "Si no lo reconocés, revisar ruta, firma, quién lo inició y a qué equipos se conecta.",
+              "Un programa desconocido con mucha CPU y una conexión constante a Internet puede ser un minero: escalar."],
     "IDS": ["Leer la firma del IDS y comprobar si el equipo de destino es vulnerable a eso.",
             "Buscar en Conexiones la misma IP para identificar el proceso.",
             "Si es tráfico saliente hacia un destino desconocido, escalar."],
 }
 DEFAULT = {"network_connection": "PROC", "process_creation": "PROC", "listening_port": "LISTEN", "proxy": "HTTP",
            "file_event": "PERS", "registry_set": "PERS", "ps_script": "PROC", "suricata": "IDS",
-           "script_execution": "SCRIPT", "process_behavior": "SCRIPT"}
+           "script_execution": "SCRIPT", "process_behavior": "SCRIPT",
+           "resource_usage": "USAGE"}

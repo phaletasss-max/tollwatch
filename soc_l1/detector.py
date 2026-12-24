@@ -15,12 +15,14 @@ from .tokens import redact, safe
 GROUPS = {"network_connection": ["ProcessName", "RemoteIp"], "process_creation": ["ProcessName", "ParentName"],
           "listening_port": ["ProcessName", "PortGroup"], "proxy": ["cs-host"], "file_event": ["TargetFilename"],
           "registry_set": ["TargetObject"], "ps_script": ["ScriptBlockId"], "suricata": ["Signature", "SourceIp"],
-          "script_execution": ["Script"], "process_behavior": ["ProcessName", "RemoteIp"]}
+          "script_execution": ["Script"], "process_behavior": ["ProcessName", "RemoteIp"],
+          "resource_usage": ["ProcessName", "Image"]}
 SUMMARY = {"network_connection": "{ProcessName} {Arrow} {Remote}:{Port}. {CommandLine}", "process_creation": "{CommandLine} (padre: {ParentName})",
            "listening_port": "Escucha en {LocalIp} puerto {LocalPort}. {Image}", "proxy": "{cs-method} {c-uri}",
            "file_event": "{Action}: {TargetFilename}", "registry_set": "{Action}: {TargetObject} = {Details}",
            "ps_script": "{ScriptBlockText}", "suricata": "{Signature}: {SourceIp} → {DestinationIp}:{DestinationPort}",
-           "script_execution": "{Script}. {Lines}", "process_behavior": "{CommandLine} (padre: {ParentName})"}
+           "script_execution": "{Script}. {Lines}", "process_behavior": "{CommandLine} (padre: {ParentName})",
+           "resource_usage": "CPU {CpuPercent} %, memoria {MemoryMB} MB, escribe {WriteMBs} MB/s, {Processes} procesos. {Image}"}
 
 KIND = {"puerto": "Puerto", "ip": "IP", "programa": "Programa"}
 

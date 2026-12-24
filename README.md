@@ -1,4 +1,4 @@
-# SOC-L1
+# TollWatch
 
 **Un SOC de nivel 1 para tu propia PC, sin permisos de administrador.** Vigila conexiones, procesos, archivos, registros
 y tráfico web de un usuario, aplica reglas en formato Sigma y muestra las alertas en un panel local.
@@ -70,6 +70,21 @@ aunque el código no se pueda leer. Para comprobarlo con scripts inofensivos, co
 python3 tools/simulacro.py
 ```
 
+## Consumo
+
+![Consumo](docs/consumo.png)
+
+La pestaña **Consumo** muestra cuánta CPU, memoria y disco usa cada programa, incluido TollWatch, con sus procesos y la última hora en un gráfico.
+
+- **Lo habitual** se aprende por programa: hace falta una hora de uso, y se recuerdan las últimas 12. Hasta entonces dice «Aprendiendo».
+  Un uso anómalo se incorpora de a poco, para que no se vuelva habitual en minutos.
+- **Fuera de lo habitual:** al menos el triple de su CPU o el doble de su memoria, memoria que no deja de crecer, o mucha CPU desde una carpeta temporal o
+  de descargas. Si dura, crea una alerta (reglas `CON-001` a `CON-007`), solo para los programas de tu usuario.
+- La CPU es un porcentaje de todo el equipo: en uno de 12 núcleos, un núcleo completo es 8,3 %.
+- En Windows, «Lee» y «Escribe» incluyen también la red. En Linux son solo disco y faltan los procesos ajenos. En macOS y BSD no se miden.
+
+Es una pista, no una prueba: compilar o editar un video también se sale de lo habitual, y un minero que use poca CPU no se nota.
+
 ## Abrir el panel desde otro dispositivo
 
 Por defecto solo se abre en la misma PC. Con `sh soc.sh --red` (o `SOC.cmd --red`) la ventana muestra una dirección `https://…:8901`, una clave y la
@@ -88,6 +103,7 @@ Cada fuente se activa sola si existe y tu usuario puede leerla.
 |---|---|---|---|
 | Conexiones entrantes y salientes, y puertos abiertos | sí | sí | sí |
 | Procesos, comando y proceso padre | sí | sí | sí |
+| Consumo de CPU y memoria | sí | sí | sí |
 | Firma digital de los programas | sí | no | no |
 | Archivos sensibles y arranque automático | sí, con registro | sí | sí |
 | Registros | Defender, PowerShell, SSH, Escritorio remoto, Sistema, Firewall | SSH, sudo, cuentas, cron | no |
@@ -102,7 +118,7 @@ consolas no se puede ejecutar; en los que tienen navegador se puede abrir el pan
 
 ## Reglas
 
-Trae 166 reglas propias en `soc_l1/rules/`. En la pestaña **Reglas** se consultan y se desactivan. Para agregar las tuyas, o reglas
+Trae 173 reglas propias en `soc_l1/rules/`. En la pestaña **Reglas** se consultan y se desactivan. Para agregar las tuyas, o reglas
 de la comunidad Sigma, copiá los `.yml` en la carpeta `rules` de los datos. Formato y ejemplos: [docs/REGLAS.md](docs/REGLAS.md).
 
 ## Rutina de nivel 1

@@ -1,5 +1,5 @@
 @echo off
-title SOC nivel 1 - cerrar esta ventana lo detiene
+title TollWatch - cerrar esta ventana lo detiene
 cd /d "%~dp0"
 rem 1) WSL, si la distro predeterminada tiene Python. 2) Python de Windows.
 where wsl.exe >nul 2>nul && wsl.exe -e sh -c "command -v python3" >nul 2>nul && goto wsl

@@ -11,7 +11,7 @@ import yaml
 
 Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 CATEGORIES = {"network_connection", "process_creation", "listening_port", "proxy", "file_event", "registry_set",
-              "ps_script", "suricata", "script_execution", "process_behavior"}
+              "ps_script", "suricata", "script_execution", "process_behavior", "resource_usage"}
 SERVICES = {"sshd", "sudo", "su", "auth", "useradd", "cron", "pkexec", "windefend", "openssh", "system", "powershell",
             "firewall-as", "terminalservices-localsessionmanager", "terminalservices-remoteconnectionmanager",
             "taskscheduler"}

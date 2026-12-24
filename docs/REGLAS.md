@@ -26,7 +26,7 @@ aviso: nunca se ignora esa parte en silencio.
 | `level` | Nivel de 0 a 15. Sin él se usa `level` de Sigma: informational 1, low 4, medium 8, high 12, critical 15. Con 0 no alerta: solo alimenta correlaciones |
 | `title` | Título de la alerta, con `{Campo}` |
 | `group` | Campos que definen «la misma alerta»: si coinciden, suma una repetición |
-| `playbook` | Pasos de revisión: IOC, IN, PROC, BEACON, SCAN, LISTEN, HTTP, PERS, AUTH, AV, LOG, IDS, SCRIPT, POL |
+| `playbook` | Pasos de revisión: IOC, IN, PROC, BEACON, SCAN, LISTEN, HTTP, PERS, AUTH, AV, LOG, IDS, SCRIPT, POL, USAGE |
 
 ## Fuentes y campos
 
@@ -41,6 +41,7 @@ aviso: nunca se ignora esa parte en silencio.
 | `listening_port` (propia) | LocalIp, LocalPort, Scope (`red`, `loopback`) |
 | `script_execution` (propia) | Script, ScriptName, ScriptHash, ScriptKind (`archivo`, `-c`, `-m`, `entrada`, `tubería`, `interactivo`), Indicators, Lines, Hosts, Origin |
 | `process_behavior` (propia) | Behavior (`consola_en_red`), RemoteIp, RemotePort, LocalPort, Origin |
+| `resource_usage` (propia) | Promedios de 5 minutos por programa: CpuPercent, CpuCores, CpuTimes (veces lo habitual), BusyMinutes, MemoryMB, MemoryPercent, MemoryTimes, MemoryGrowthMB, ReadMBs, WriteMBs, Processes |
 | `suricata` (propia) | Signature, SignatureId, AlertSeverity, SourceIp, DestinationIp |
 
 Campos propios en conexiones y procesos: `ProcessName`, `ParentName`, `Remote`, `RemoteIp`, `RemotePort`, `LocalPort`, `Scope` (`lan`, `publica`),

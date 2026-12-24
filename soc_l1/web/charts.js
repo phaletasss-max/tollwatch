@@ -81,15 +81,16 @@ function stackedColumns(w, h, buckets, series, fmt) {
   return f.root;
 }
 
-/** Líneas en un mismo eje, con mira vertical. */
-function lines(w, h, buckets, series, fmt) {
-  const f = frame(w, h, Math.max(1, ...buckets.flatMap(b => series.map(([k]) => b[k]))));
+/** Líneas en un mismo eje, con mira vertical. ref: valor de referencia punteado. max: tope fijo del eje. */
+function lines(w, h, buckets, series, fmt, { ref, max } = {}) {
+  const f = frame(w, h, max || Math.max(1, ref || 0, ...buckets.flatMap(b => series.map(([k]) => b[k]))));
   const x = i => f.m.l + f.pw * (i + .5) / buckets.length;
   for (const [k, , cls] of series) {
     const pts = buckets.map((b, i) => `${x(i)},${f.y(b[k])}`).join('L');
     f.root.append(svg('path', { d: `M${x(0)},${f.y(0)}L${pts}L${x(buckets.length - 1)},${f.y(0)}Z`, class: 'area f-' + cls }),
       svg('path', { d: 'M' + pts, class: 'line s-' + cls }));
   }
+  if (ref) f.root.append(svg('line', { x1: f.m.l, x2: w - f.m.r, y1: f.y(ref), y2: f.y(ref), class: 'ref' }));
   timeAxis(f, h, buckets, fmt);
   const cross = svg('line', { y1: f.m.t, y2: h - f.m.b, class: 'cross', visibility: 'hidden' });
   const dots = series.map(([, , cls]) => svg('circle', { r: 4, class: 'dot f-' + cls, visibility: 'hidden' }));
@@ -99,7 +100,7 @@ function lines(w, h, buckets, series, fmt) {
     cross.setAttribute('x1', x(at)); cross.setAttribute('x2', x(at));
     dots.forEach((d, j) => { d.setAttribute('cx', x(at)); d.setAttribute('cy', f.y(buckets[at][series[j][0]])); });
     [cross, ...dots].forEach(n => n.setAttribute('visibility', 'visible'));
-    Tip.show(px, py, [fmt(buckets[at].t, true), ...series.map(([k, n, cls]) => ['f-' + cls, `${n}: ${buckets[at][k]}`])]);
+    Tip.show(px, py, [fmt(buckets[at].t, true), ...series.map(([k, n, cls]) => ['f-' + cls, `${n}: ${buckets[at][k].toLocaleString('es')}`])]);
   };
   const off = () => { [cross, ...dots].forEach(n => n.setAttribute('visibility', 'hidden')); Tip.hide(); };
   const byKey = i => { const b = f.root.getBoundingClientRect(); move(i, b.left + x(Math.max(0, Math.min(buckets.length - 1, i))), b.top + 20); };

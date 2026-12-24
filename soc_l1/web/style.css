@@ -99,6 +99,13 @@ a { color: var(--accent); }
 .print { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; } .print code { flex: 1 1 100%; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 16px; } .times { color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
+/* Consumo */
+#summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+#summary .card { padding: 10px 14px; } #summary .none { padding: 30px 0; }
+.sort { border: 0; background: none; padding: 0; font: inherit; color: inherit; } .sort:hover { background: none; color: var(--text); }
+.ref { stroke: var(--text); stroke-dasharray: 4 4; opacity: .7; }
+.findings .mono { font-family: var(--mono); overflow-wrap: anywhere; }
+
 /* Panel */
 #panel { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
 .seg { display: flex; }
@@ -181,6 +188,7 @@ a { color: var(--accent); }
   nav button { padding: 11px 12px 8px; }
   #sources { flex: 1; min-width: 0; margin: 0; padding-right: 12px; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
   .toolbar { padding: 8px 10px; }
+  #summary { gap: 6px; padding: 8px 10px; } #summary .plot { display: none; } #summary .cardhead { flex-wrap: wrap; gap: 0 10px; }
   .toolbar .grow, .toolbar [href='/api/export'], #pause { display: none; }
   #chips { flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   #filter { flex-basis: 100%; }

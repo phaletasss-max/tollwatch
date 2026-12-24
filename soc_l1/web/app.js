@@ -29,7 +29,8 @@ const time = t => {
   return d.toDateString() === new Date().toDateString() ? h : d.toLocaleDateString('es', { day: '2-digit', month: '2-digit' }) + ' ' + h;
 };
 const dur = s => s < 60 ? Math.max(0, Math.round(s)) + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
-const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const one = n => n.toLocaleString('es', { maximumFractionDigits: 1 });
+const size = n => n < 1024 ? Math.round(n) + ' B' : n < 1048576 ? one(n / 1024) + ' KB' : n < 1073741824 ? one(n / 1048576) + ' MB' : one(n / 1073741824) + ' GB';
 const addr = (ip, port) => (ip.includes(':') ? `[${ip}]` : ip) + ':' + port;
 const age = f => dur((f.end || Date.now() / 1000) - f.start);
 
@@ -120,7 +121,8 @@ function compile(text, view) {
   return r => tests.every(t => t(r));
 }
 const keyOf = r => tab === 'ports' ? [r.src, r.proto, r.addr, r.port, r.pid].join('|') : tab === 'rules' ? r.key : r.id;
-const rowsOf = t => t === 'ports' || t === 'rules' ? data[t] : [...data[t].values()];
+const rowsOf = t => Array.isArray(data[t]) ? data[t] : [...data[t].values()];
+let order = null;  // columna elegida para ordenar: [índice, sentido]
 const current = () => tab !== 'panel' && rowsOf(tab).find(r => keyOf(r) === selected[tab]);
 
 const badge = sev => el('span', { class: 'badge' }, el('i', { class: 'key f-' + sev }), SEV[sev]);
@@ -128,8 +130,15 @@ const badge = sev => el('span', { class: 'badge' }, el('i', { class: 'key f-' + 
 function renderList() {
   const v = VIEWS[tab];
   if (!v) return;
-  const rows = rowsOf(tab).filter(compile(filters[tab], v)).sort(v.sort);
-  document.querySelector('#list thead').replaceChildren(el('tr', {}, ...v.cols.map(c => el('th', { class: c[2] }, c[0]))));
+  const rows = rowsOf(tab).filter(compile(filters[tab], v)).sort(v.sort), value = order && v.cols[order[0]]?.[3];
+  if (value) rows.sort((a, b) => { const x = value(a), y = value(b); return (x < y ? -1 : x > y ? 1 : 0) * order[1]; });
+  document.querySelector('#list thead').replaceChildren(el('tr', {}, ...v.cols.map((c, i) => {
+    if (!c[3]) return el('th', { class: c[2] }, c[0]);
+    const on = order?.[0] === i, down = on && order[1] < 0;
+    return el('th', { class: c[2], 'aria-sort': on ? (down ? 'descending' : 'ascending') : null }, el('button', { class: 'sort', 'data-col': i, onclick: () => {
+      order = [i, on ? -order[1] : i ? -1 : 1]; renderList(); document.querySelector(`[data-col="${i}"]`)?.focus();
+    } }, c[0] + (on ? (down ? ' ▼' : ' ▲') : '')));
+  })));
   document.querySelector('#list tbody').replaceChildren(...rows.slice(0, SHOWN).map(r => {
     const id = keyOf(r);
     return el('tr', { class: v.row ? v.row(r) : '', 'aria-selected': id === selected[tab], onclick: () => select(id) },
@@ -146,9 +155,11 @@ function renderHeader() {
   $('n-alerts').className = open.some(a => RANK[a.sev] < 2) ? 'hot' : '';
   $('n-flows').textContent = [...data.flows.values()].filter(f => !f.end).length || '';
   $('n-http').textContent = data.http.size || '';
+  $('n-usage').textContent = status?.odd_usage || '';
+  $('n-usage').className = 'hot';
   $('n-ports').textContent = data.ports.filter(p => p.scope === 'red').length || '';
   $('n-rules').textContent = data.rules.filter(r => r.enabled && r.level).length || '';
-  document.title = (open.length ? `(${open.length}) ` : '') + 'SOC nivel 1';
+  document.title = (open.length ? `(${open.length}) ` : '') + 'TollWatch';
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
 }
 function renderSources(offline) {
@@ -161,6 +172,7 @@ function renderSources(offline) {
 function renderBar() {
   const v = VIEWS[tab], panel = tab === 'panel';
   $('panel').hidden = !panel;
+  renderSummary();
   document.querySelector('main').hidden = panel;
   $('ranges').hidden = !panel;
   $('filter').hidden = $('chips').hidden = panel;
@@ -283,6 +295,7 @@ async function select(id) {
   selected[tab] = id;
   renderList(); renderDetail();
   $('detail').scrollTop = 0;
+  if (tab === 'usage') { usageDetail = null; return loadUsage().catch(console.error); }
   const a = current();
   if (tab !== 'alerts' || !a) return;
   const next = { id: a.id };
@@ -325,9 +338,10 @@ async function poll() {
       }
       renderHeader();
       if (tab === 'panel') { if (polls++ % 3 === 0 || !stats) await refreshPanel(!stats); }
+      else if (tab === 'usage') await loadUsage();
       else if (changed || tab === 'flows') renderList();
       // En alertas no se redibuja el detalle: se perdería la nota que se está escribiendo.
-      if (tab !== 'alerts' && changed && !String(getSelection())) renderDetail();
+      if (tab !== 'alerts' && tab !== 'usage' && changed && !String(getSelection())) renderDetail();
     }
   } catch (e) { console.error(e); renderSources(true); }
   setTimeout(poll, 2000);
@@ -336,9 +350,10 @@ async function poll() {
 $('tabs').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
-  tab = b.dataset.tab;
+  tab = b.dataset.tab; order = null;
   renderBar(); renderAll();
   if (tab === 'rules') loadRules().catch(console.error);
+  if (tab === 'usage') { usageKey = ''; loadUsage().catch(console.error); }
 });
 $('filter').addEventListener('input', e => {
   filters[tab] = e.target.value;

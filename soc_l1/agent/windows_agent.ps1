@@ -28,6 +28,41 @@ public static class SocNet {
 
     [DllImport("psapi.dll")] static extern bool EnumProcesses([Out] int[] ids, int size, out int needed);
 
+    [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buf, int size, out int needed);
+    [StructLayout(LayoutKind.Sequential)] struct MemStatus { public uint Length, Load; public ulong Total, Free, PageTotal, PageFree, VirtTotal, VirtFree, Ext; }
+    [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemStatus m);
+    // { total, libre } en bytes
+    public static ulong[] Memory() {
+        var m = new MemStatus(); m.Length = (uint)Marshal.SizeOf(typeof(MemStatus));
+        return GlobalMemoryStatusEx(ref m) ? new ulong[] { m.Total, m.Free } : new ulong[] { 0, 0 };
+    }
+    // Consumo de todos los procesos, tambien los ajenos: pid|inicio|cpu (100 ns)|memoria privada|leido|escrito|nombre
+    public static string[] Usage() {
+        var r = new List<string>();
+        if (IntPtr.Size != 8) return r.ToArray(); // los desplazamientos de abajo son de 64 bits
+        int size = 1 << 20;
+        for (int i = 0; i < 6; i++) {
+            IntPtr buf = Marshal.AllocHGlobal(size);
+            try {
+                int needed, rc = NtQuerySystemInformation(5, buf, size, out needed);
+                if (rc == unchecked((int)0xC0000004)) { size = Math.Max(size, needed) + (1 << 18); continue; }
+                if (rc != 0) break;
+                IntPtr p = buf;
+                while (true) {
+                    long pid = Marshal.ReadInt64(p, 80);
+                    IntPtr text = Marshal.ReadIntPtr(p, 64); int len = Marshal.ReadInt16(p, 56) / 2;
+                    if (pid > 0) r.Add(pid + "|" + Marshal.ReadInt64(p, 32) + "|" + (Marshal.ReadInt64(p, 40) + Marshal.ReadInt64(p, 48)) + "|" + Marshal.ReadInt64(p, 8)
+                        + "|" + Marshal.ReadInt64(p, 232) + "|" + Marshal.ReadInt64(p, 240) + "|" + (text == IntPtr.Zero ? "" : Marshal.PtrToStringUni(text, len)));
+                    int next = Marshal.ReadInt32(p, 0);
+                    if (next == 0) break;
+                    p = IntPtr.Add(p, next);
+                }
+                break;
+            } finally { Marshal.FreeHGlobal(buf); }
+        }
+        return r.ToArray();
+    }
+
     static readonly string Me = WindowsIdentity.GetCurrent().User.Value;
 
     static IntPtr Table(bool tcp, int af) {
@@ -254,13 +289,17 @@ function Send-Registry {
 
 Send-Event @{ t = 'hello'; pid = $PID; profile = $env:USERPROFILE; appdata = $env:APPDATA; programdata = $env:ProgramData
     documents = [Environment]::GetFolderPath('MyDocuments') }
-$slow = [DateTime]::MinValue
+$slow = [DateTime]::MinValue; $measure = [DateTime]::MinValue
 while ($true) {
     try {
         Send-Signatures
         $ids = [SocNet]::Pids()
         Update-Processes $ids
         Send-Event @{ t = 'snap'; tcp = [SocNet]::Tcp(); udp = [SocNet]::Udp(); pids = $ids }
+        if ([DateTime]::Now -ge $measure) {
+            $measure = [DateTime]::Now.AddSeconds(5); $memory = [SocNet]::Memory()
+            Send-Event @{ t = 'use'; cpus = [Environment]::ProcessorCount; total = $memory[0]; free = $memory[1]; rows = [SocNet]::Usage() }
+        }
         if ([DateTime]::Now -ge $slow) { Send-Registry; Send-Logs; $slow = [DateTime]::Now.AddSeconds(10) }
     } catch {
         Send-Event @{ t = 'error'; msg = "$_" }

@@ -79,8 +79,18 @@ class UnixCollector(Collector):
             p["name"] in HELPERS or addon in p["cmd"] or (p.get("raw") and p["raw"] == current.get(me, {}).get("raw")))}
         return mine | {me} | {pid for pid, p in current.items() if p["ppid"] in mine and addon in p["cmd"]}
 
+    def measure(self):
+        """El consumo es un agregado: si no se puede medir, lo demás sigue."""
+        if self.tracker.usage.due():
+            try:
+                rows, memory, used = self.consumption()
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+                return
+            self.tracker.usage.sample(rows, lambda pid: self.procs.get(pid) or {**NO_PROC, "owner": "sistema"}, os.cpu_count(), memory, used)
+
     def tick(self):
         self.scan()
+        self.measure()
         try:
             conns, listens = self.sockets()
         except PermissionError:
@@ -180,6 +190,33 @@ class LinuxCollector(UnixCollector):
             except (OSError, IndexError, ValueError):
                 continue  # terminó mientras se leía
         return out
+
+    @staticmethod
+    def consumption():
+        rows, page, hz = {}, os.sysconf("SC_PAGE_SIZE"), os.sysconf("SC_CLK_TCK")
+        for base in Path("/proc").iterdir():
+            if not base.name.isdigit():
+                continue
+            try:
+                name, _, rest = (base / "stat").read_text(errors="replace").partition("(")[2].rpartition(")")
+                f, m = rest.split(), (base / "statm").read_text().split()
+                cpu, start = (int(f[11]) + int(f[12])) / hz, f[19]
+                own = max(0, int(m[1]) - int(m[2])) * page  # sin lo que comparte con otros procesos, que se contaría varias veces
+            except (OSError, IndexError, ValueError):
+                continue  # terminó mientras se leía
+            if m[0] == "0":
+                continue  # hilo del núcleo
+            io = {}
+            try:
+                io = dict(x.split(": ") for x in (base / "io").read_text().splitlines())
+            except (OSError, ValueError):  # de otro usuario
+                pass
+            rows[int(base.name)] = (start, cpu, own, int(io.get("read_bytes", 0)), int(io.get("write_bytes", 0)), name)
+        mem = {}
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            k, _, v = line.partition(":")
+            mem[k] = int(v.split()[0]) * 1024
+        return rows, mem["MemTotal"], mem["MemTotal"] - mem.get("MemAvailable", mem["MemFree"])
 
     @staticmethod
     def terminal(dev):
@@ -295,6 +332,27 @@ class LsofCollector(UnixCollector):
             out[pid] = {**NO_PROC, "name": file_name(path), "path": path, "cmd": f[8][:1000], "ppid": int(f[1]),
                         "start": " ".join(f[3:8]), "owner": "usuario"}
         return out
+
+    def consumption(self):
+        if not hasattr(self, "memory"):
+            self.memory = 0
+            for name in ("hw.memsize", "hw.physmem"):
+                try:
+                    self.memory = self.memory or int(run("sysctl", "-n", name))
+                except (OSError, RuntimeError, ValueError):
+                    continue
+        return self.parse_usage(run("ps", "-axo", "pid=,rss=,time=,comm=", "-ww"), self.procs), self.memory, None
+
+    @staticmethod
+    def parse_usage(text, procs):
+        rows = {}
+        for line in text.splitlines():
+            f = line.split(None, 3)
+            m = re.fullmatch(r"(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:[.,]\d+)?)", f[2]) if len(f) == 4 else None
+            if m:
+                cpu = int(m[1] or 0) * 86400 + int(m[2] or 0) * 3600 + int(m[3]) * 60 + float(m[4].replace(",", "."))
+                rows[int(f[0])] = (procs.get(int(f[0]), {}).get("start", ""), cpu, int(f[1]) * 1024, 0, 0, file_name(f[3].strip()))
+        return rows
 
     def sockets(self):
         return self.parse_lsof(run("lsof", "-nP", "-iTCP", "-iUDP", "-FpPnT", ok=(0, 1)))

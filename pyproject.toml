@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "soc-l1"
+name = "tollwatch"
 description = "SOC de nivel 1 para un usuario sin permisos de administrador, con reglas Sigma"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -15,7 +15,7 @@ dynamic = ["version"]
 https = ["mitmproxy"]
 
 [project.scripts]
-soc-l1 = "soc_l1.server:main"
+tollwatch = "soc_l1.server:main"
 
 [tool.setuptools]
 packages = ["soc_l1", "soc_l1.collectors"]

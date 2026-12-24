@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .. import scripts, tokens
 from ..net import scope_of
+from ..usage import Usage
 
 NO_PROC = {"name": "", "path": "", "cmd": "", "parent": "", "parent_path": "", "parent_cmd": "", "signer": "", "owner": "desconocido"}
 
@@ -63,6 +64,7 @@ class Tracker:
         self.active, self.ports, self.first = {}, {}, True
         self.port_events = {}  # para volver a evaluarlos si cambia la configuración
         self.own_pids = set()  # procesos del propio SOC: se registran, pero no generan alertas
+        self.usage = Usage(self)
         self.unsigned = {}  # ruta -> flujos que esperan el resultado de la firma
 
     def base(self, category):

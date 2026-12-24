@@ -50,6 +50,7 @@ class Store:
                         self.db.execute(f"ALTER TABLE {t} ADD COLUMN {col}")
             self.db.execute("CREATE TABLE IF NOT EXISTS settings(k PRIMARY KEY, v)")
             self.db.execute("CREATE TABLE IF NOT EXISTS baseline(grp, k, v, PRIMARY KEY(grp, k))")
+            self.db.execute("CREATE TABLE IF NOT EXISTS usage(src, program, samples, ts, PRIMARY KEY(src, program))")
             self.db.execute("CREATE TABLE IF NOT EXISTS events(ts, alert_id INT, sev)")
             self.db.execute("CREATE TABLE IF NOT EXISTS history(alert_id INT, ts, action)")
             self.db.execute("CREATE INDEX IF NOT EXISTS flows_start ON flows(start)")
@@ -207,6 +208,14 @@ class Store:
                 self.db.execute("INSERT INTO settings VALUES(?,1)", ("baseline:" + group,))
         return out
 
+    def usage_known(self, src):
+        """Consumo habitual de cada programa: {programa: [[núcleos, MB], ...]}"""
+        return {r["program"]: json.loads(r["samples"]) for r in self.query("SELECT program,samples FROM usage WHERE src=?", src)}
+
+    def save_usage(self, src, programs, ts):
+        with self.lock, self.db:
+            self.db.executemany("INSERT OR REPLACE INTO usage VALUES(?,?,?,?)", [(src, safe(k), json.dumps(v), ts) for k, v in programs.items()])
+
     def rule_hits(self):
         with self.lock:
             return {r["rule"]: r["n"] for r in self.db.execute("SELECT rule,SUM(count) n FROM alerts GROUP BY rule")}
@@ -265,5 +274,6 @@ class Store:
             self.db.execute("DELETE FROM flows WHERE end IS NOT NULL AND end<?", (limit,))
             self.db.execute("DELETE FROM http WHERE ts<?", (limit,))
             self.db.execute("DELETE FROM events WHERE ts<?", (limit,))
+            self.db.execute("DELETE FROM usage WHERE ts<?", (limit,))
             self.db.execute("DELETE FROM procs WHERE ts<? AND id NOT IN (SELECT proc_id FROM flows WHERE proc_id IS NOT NULL"
                             " UNION SELECT proc_id FROM alerts WHERE proc_id IS NOT NULL)", (limit,))
