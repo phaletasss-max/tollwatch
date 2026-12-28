@@ -70,7 +70,7 @@ class WindowsCollector(Collector):
         self.procs, tail = {}, ""
         self.child = subprocess.Popen(
             [powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-             "-Interval", str(self.cfg["interval"])],
+             "-Interval", str(self.cfg["interval"]), *(["-Owner", str(os.getpid())] if os.name == "nt" else [])],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
             cwd=None if os.name == "nt" else "/mnt/c", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         for line in self.child.stdout:

@@ -106,6 +106,8 @@ function renderSide() {
     el('ul', { class: 'guide' }, ...KINDS.map(k => el('li', {}, el('span', { class: 'res' }, icon(k), RESULT[k].what), el('small', {}, `${RESULT[k].name}. ${RESULT[k].why}`),
       el('button', { class: 'mini', onclick: () => sample(k), 'aria-label': 'Ver ejemplo: ' + RESULT[k].what }, 'Ver ejemplo')))),
     el('p', {}, 'Auto: conexión. Moto: petición web. Camión: algo que pasó dentro del equipo, como un programa, un archivo o un inicio de sesión.'),
+    el('h3', {}, 'El paisaje'),
+    el('p', {}, 'Nubes, lluvia o tormenta: en los últimos 15 minutos hubo una alerta media, alta o crítica que sigue abierta. El humo de la casa crece con la CPU, y es negro si un programa consume fuera de lo habitual. La patrulla llega a lo que conviene revisar pronto.'),
     el('p', { class: 'dim' }, 'El SOC observa, no bloquea: un choque significa que lo detectó, no que lo frenó. Y «pasó» quiere decir que ninguna regla lo marcó, no que sea seguro.'));
   const r = resultOf(m), a = alertOf(m), f = m.kind === 'auto' && !m.sample ? m.row : {}, file = el('div', {}, m.sample ? '' : el('p', { class: 'dim' }, 'Buscando de dónde vino…'));
   if (!m.sample) fillFile(m, file);
@@ -133,21 +135,48 @@ async function fillFile(m, box) {
 
 /* ---------- Carretera: movimiento ---------- */
 const cv = $('road'), screen2d = cv.getContext('2d'), backdrop = document.createElement('canvas');
-let g = screen2d, stale = true;  // el fondo se dibuja una sola vez: alcanza para equipos lentos
+let g = screen2d, stale = true;  // el paisaje se dibuja una sola vez: alcanza para equipos lentos
 let W = 0, H = 0, S = 1, C = {}, paused = false, shake = 0, lamp = { r: 'pasa', until: 0 }, lastSpawn = 0;
 let cars = [], queue = [], bits = [];
-const STAY = { media: 9, alta: 11, critica: 14 };  // segundos que queda a la vista cada incidente
+const arms = [0, 0, 0, 0, 0, 0];  // barrera de cada carril: 0 baja, 1 levantada
+/** Lo que el paisaje cuenta del equipo. storm: 0 despejado a 1 tormenta, según las alertas abiertas de los últimos 15 minutos. */
+const world = { cpu: null, odd: 0, storm: 0, target: 0, light: 1, sun: null, flash: 0 };
+const STAY = { media: 11, alta: 14, critica: 17 };  // segundos que queda a la vista cada incidente
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-function setTheme(t) {
-  document.documentElement.dataset.theme = t;
-  localStorage.setItem('theme', t);
-  const night = t === 'dark';
-  stale = true;
-  $('theme').textContent = night ? 'De día' : 'De noche';
-  C = { night, pasa: css('--ok'), baja: css('--f-baja'), media: css('--f-media'), alta: css('--f-alta'), critica: css('--f-critica'), text: night ? '#eef3f4' : '#1b2529',
-    sky: night ? ['#0d1a2b', '#2a3f55'] : ['#a9d3ea', '#e6f1f2'], far: night ? '#1b2c3e' : '#9db9c6', near: night ? '#142231' : '#7f9fae', window: night ? '#e9c46a' : '#d7e8ee',
-    grass: night ? '#1d3329' : '#8fb582', road: night ? '#2b3137' : '#5d666d', edge: night ? '#22272c' : '#4e565c', paint: night ? '#a9b2b8' : '#f4f6f6', median: '#d9a92b',
-    publica: night ? '#7fb2d9' : '#d5e6f5', lan: night ? '#c0a7dc' : '#e3d4f3', equipo: night ? '#c3ccd1' : '#f3f3ee', glass: night ? '#15202a' : '#3b4c58', steel: night ? '#75838c' : '#47555d' };
+
+const NIGHT = { sky0: '#0b1626', sky1: '#2a3f55', far: '#1b2c3e', near: '#142231', grass: '#1b3027', road: '#2b3137', edge: '#22272c', paint: '#a9b2b8', publica: '#6fa8d6', lan: '#b195d6', equipo: '#c3ccd1', glass: '#15202a', steel: '#75838c' };
+const DAY = { sky0: '#5fa9d8', sky1: '#dcedf3', far: '#a3bdc9', near: '#7f9fae', grass: '#86ad78', road: '#5d666d', edge: '#4e565c', paint: '#f4f6f6', publica: '#4f93cf', lan: '#9a73c6', equipo: '#e6e7e1', glass: '#2f414e', steel: '#5a6972' };
+const rgb = c => c[0] === '#' ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : c.match(/\d+/g).map(Number);
+const mixed = new Map();
+function mix(a, b, p) {
+  p = Math.round(p * 50) / 50;
+  const k = a + b + p;
+  if (!mixed.has(k)) {
+    if (mixed.size > 3000) mixed.clear();
+    const x = rgb(a), y = rgb(b);
+    mixed.set(k, `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * p)).join(',')})`);
+  }
+  return mixed.get(k);
+}
+const smooth = (x, a, b) => { const p = Math.max(0, Math.min(1, (x - a) / (b - a))); return p * p * (3 - 2 * p); };
+
+const SKIES = { auto: 'Cielo: hora real', dia: 'Cielo: de día', noche: 'Cielo: de noche' };
+let sky = SKIES[localStorage.getItem('sky')] ? localStorage.getItem('sky') : 'auto', skyAt = 0;
+/** La hora real decide la luz, y dónde están el sol y la luna. */
+function setSky() {
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+  const light = sky === 'dia' ? 1 : sky === 'noche' ? 0 : smooth(h, 5.3, 7.3) * (1 - smooth(h, 17.6, 19.6));
+  const up = h >= 6 && h < 18.6, p = up ? (h - 6) / 12.6 : ((h - 18.6 + 24) % 24) / 11.4;
+  world.sun = sky === 'auto' ? { x: .06 + .88 * p, y: .8 - .66 * Math.sin(Math.PI * p), day: up } : { x: .3, y: .26, day: sky === 'dia' };
+  $('sky').textContent = SKIES[sky];
+  if (light === world.light && C.text) return;
+  world.light = light; stale = true;
+  for (const k in NIGHT) C[k] = mix(NIGHT[k], DAY[k], light);
+  C.night = light < .45;
+  C.text = C.night ? '#eef3f4' : '#1b2529';
+  C.window = C.night ? '#e9c46a' : '#d7e8ee';
+  C.median = '#d9a92b';
+  Object.assign(C, { pasa: css('--ok'), baja: css('--f-baja'), media: css('--f-media'), alta: css('--f-alta'), critica: css('--f-critica') });
 }
 function resize() {
   const d = devicePixelRatio || 1;
@@ -156,9 +185,11 @@ function resize() {
   stale = true;
 }
 const horizon = () => H * .43, laneH = () => H * .51 / 6, laneY = i => horizon() + laneH() * (i + .78), gate = () => W / 2;
+/** El control cruza en diagonal: cada carril lo encuentra un poco más a la izquierda que el anterior. */
+const gateX = lane => gate() + (26 - 52 * (lane + .78) / 6.2) * S;
 // Carriles 0 y 5: banquinas para los incidentes. 1 y 2 entran (hacia la izquierda), 3 y 4 salen.
-const slots = () => Math.max(1, Math.min(5, Math.floor((W / 2 - 60 * S) / (125 * S))));
-const slotX = c => gate() + c.d * (110 + c.slot * 125) * S;
+const slots = () => Math.max(1, Math.min(5, Math.floor((W / 2 - 60 * S) / (158 * S))));
+const slotX = c => gate() + c.d * Math.min(W / 2 - 50 * S, (130 + c.slot * 158) * S);
 
 function enqueue(m) {
   if (document.hidden) { record(m); return drawLog(); }  // sin animación no hay control que lo registre
@@ -169,12 +200,15 @@ function enqueue(m) {
   while (queue.length > 60) queue.pop().all.forEach(record);
 }
 const freeLanes = d => (d > 0 ? [3, 4] : [1, 2]).filter(l => !cars.some(c => c.lane === l && c.state === 'go' && (d > 0 ? c.x : W - c.x) < 70 * S));
+/** El mismo programa maneja siempre el mismo vehículo. */
+const hash = s => { let h = 7; for (const ch of s) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h; };
 function spawn(now) {
   if (now - lastSpawn < (queue.length > 15 ? .18 : .45)) return;
   const dirOf = q => q.m.dir === 'in' ? -1 : 1, i = queue.findIndex(q => freeLanes(dirOf(q)).length);
   if (i < 0) return;
-  const q = queue.splice(i, 1)[0], d = dirOf(q), free = freeLanes(d), lane = free[Math.floor(Math.random() * free.length)];
-  cars.push({ ...q, d, lane, x: d > 0 ? -40 * S : W + 40 * S, y: laneY(lane), v: (W / 9 + 60) * (.9 + Math.random() * .25), state: 'go', t: 0, a: 1, rot: 0, result: null, slot: null });
+  const q = queue.splice(i, 1)[0], d = dirOf(q), free = freeLanes(d), lane = free[Math.floor(Math.random() * free.length)], v = (W / 8 + 70) * (.85 + Math.random() * .3);
+  const id = hash(q.m.who);
+  cars.push({ ...q, d, lane, x: d > 0 ? -40 * S : W + 40 * S, y: laneY(lane), v, s: v * .9, body: BODIES[id % BODIES.length], tone: (id >> 4) % 5 / 10 - .2, state: 'go', t: 0, a: 1, rot: 0, tilt: 0, roll: 0, wait: 0, result: null, slot: null });
   lastSpawn = now;
 }
 function check(c, now) {
@@ -207,24 +241,50 @@ function puff(x, y, n, kind, power = 1) {
     bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40 * power * S, r: (3 + Math.random() * 6) * S, life: 1, kind });
   }
 }
+/** Conducir: acelerar, frenar detrás de otro, detenerse en el control y cambiar de carril para pasar. */
+function drive(c, dt, now) {
+  const gap = Math.min(1e9, ...cars.filter(o => o !== c && o.lane === c.lane && o.state === 'go').map(o => (o.x - c.x) * c.d).filter(x => x > 0));
+  let want = c.v * Math.max(0, Math.min(1, (gap - 80 * S) / (55 * S)));
+  if (!c.result) {
+    const dist = (gateX(c.lane) - c.x) * c.d - 50 * S;
+    const line = cars.filter(o => !o.result && o.lane === c.lane).length;
+    if (queue.length > 3 || line > 2) {  // con tráfico no se detienen, solo bajan la velocidad
+      if (dist < 90 * S) want = Math.min(want, c.v * .6);
+      if (dist < 50 * S) c.pass = true;
+      if (dist <= 0) check(c, now);
+    } else {
+      want = Math.min(want, Math.max(0, dist * 3));
+      if (dist < 4 * S) { c.wait += dt; c.pass = c.wait > .15; if (c.wait > .4) check(c, now); }
+    }
+    if (c.state !== 'go') return;
+  } else if (gap < 120 * S && Math.abs(c.x - gate()) > 90 * S) {
+    const other = { 1: 2, 2: 1, 3: 4, 4: 3 }[c.lane];
+    if (!cars.some(o => o !== c && o.lane === other && o.state === 'go' && Math.abs(o.x - c.x) < 95 * S)) c.lane = other;
+  }
+  const change = Math.max(-c.v * 5 * dt, Math.min(c.v * 1.7 * dt, want - c.s));
+  c.s = Math.max(0, c.s + change);
+  c.brake = want < c.s - c.v * .04 || c.s < 2;
+  if (dt) c.tilt += (change / dt / c.v * -.012 - c.tilt) * Math.min(1, dt * 8);
+  c.x += c.d * c.s * dt;
+  c.y += (laneY(c.lane) - c.y) * Math.min(1, dt * 3.5);
+}
 function moveCar(c, dt, now) {
   c.t += dt;
+  const from = c.x;
   if (c.state === 'go') {
-    const gap = Math.min(1e9, ...cars.filter(o => o !== c && o.lane === c.lane && o.state === 'go').map(o => (o.x - c.x) * c.d).filter(x => x > 0));
-    const before = c.x;
-    c.x += c.d * c.v * dt * Math.max(0, Math.min(1, (gap - 78 * S) / (24 * S)));
-    if (!c.result && (before - gate()) * c.d < 0 && (c.x - gate()) * c.d >= 0) check(c, now);
+    drive(c, dt, now);
     if (c.x < -60 * S || c.x > W + 60 * S) c.dead = true;
   } else if (c.state === 'pull') {
-    const p = Math.min(1, c.t / (c.result === 'alta' ? .8 : 1.1)), e = 1 - (1 - p) ** 2;
+    const p = Math.min(1, c.t / (c.result === 'alta' ? 1 : 1.5)), e = 1 - (1 - p) ** 2;
     c.x = c.x0 + (slotX(c) - c.x0) * e;
-    c.y = c.y0 + (laneY(c.d > 0 ? 5 : 0) - c.y0) * e;
+    c.y = c.y0 + (laneY(c.d > 0 ? 5 : 0) - c.y0) * smooth(p, .15, .95);
     if (c.result === 'alta') c.rot = Math.sin(p * 9) * .12;
-    if (p < 1) return;
-    c.state = 'scene'; c.t = 0;
-    if (c.result === 'alta') {
-      c.rot = -.13; shake = .25;
-      puff(c.x + 32 * S * c.d, c.y - 14 * S, 16, 'chispa'); puff(c.x + 30 * S * c.d, c.y - 14 * S, 8, 'humo', .4);
+    if (p === 1) {
+      c.state = 'scene'; c.t = 0;
+      if (c.result === 'alta') {
+        c.rot = -.13; shake = .25;
+        puff(c.x + 32 * S * c.d, c.y - 14 * S, 16, 'chispa'); puff(c.x + 30 * S * c.d, c.y - 14 * S, 8, 'humo', .4);
+      }
     }
   } else if (c.state === 'scene') {
     c.x = slotX(c); c.y = laneY(c.d > 0 ? 5 : 0);
@@ -234,20 +294,42 @@ function moveCar(c, dt, now) {
     }
     if ((c.result === 'alta' || c.boom) && Math.random() < dt * (calm ? 1 : 5))
       bits.push({ x: c.x + c.d * (c.boom ? Math.random() * 30 - 15 : 26) * S, y: c.y - 20 * S, vx: 6, vy: -28 * S, r: 5 * S, life: 1, kind: 'humo' });
+    if (c.result !== 'media' && c.t > 3) patrol(c, dt);
     if (c.t > STAY[c.result]) Object.assign(c, { state: 'fade', t: 0, slot: null });
   } else {
     c.a = 1 - c.t / 1.2;
     if (c.result === 'media') c.x += c.d * c.v * .8 * dt;
     if (c.a <= 0) c.dead = true;
   }
+  c.roll += Math.abs(c.x - from) / (7 * S);
+}
+/** La patrulla llega a lo que hay que revisar pronto: alta y crítica. */
+function patrol(c, dt) {
+  const goal = c.x - c.d * 76 * S, side = laneY(c.d > 0 ? 5 : 0), road = laneY(c.d > 0 ? 4 : 1);
+  c.cop ||= { x: c.d > 0 ? -50 * S : W + 50 * S, y: road, t: 0, roll: 0 };
+  const p = c.cop, left = (goal - p.x) * c.d, v = Math.min(W * .5, Math.max(0, left * 2.4));
+  p.t += dt; p.x += c.d * v * dt; p.roll += v * dt / (7 * S);
+  p.y = side + (road - side) * smooth(left, 20 * S, 150 * S);
 }
 function step(dt, now) {
   spawn(now);
   for (const c of cars) moveCar(c, dt, now);
   cars = cars.filter(c => !c.dead);
+  for (let i = 1; i < 5; i++) {
+    const near = c => { const past = (c.x - gateX(i)) * c.d; return past > -130 * S && past < 50 * S; };
+    const open = cars.some(c => c.lane === i && c.pass && (c.state === 'go' || c.state === 'pull') && near(c));
+    arms[i] += ((open ? 1 : 0) - arms[i]) * Math.min(1, dt * (open ? 11 : 4));
+  }
+  world.storm += (world.target - world.storm) * Math.min(1, dt * .35);
+  world.flash = Math.max(0, world.flash - dt * 2.5);
+  if (!calm && world.storm > .85 && Math.random() < dt / 9) world.flash = .5;
+  if (world.cpu != null && Math.random() < dt * (.4 + world.cpu / 11) * (calm ? .4 : 1)) {
+    const [x, y] = chimney();
+    bits.push({ x, y, vx: 5 + Math.random() * 6, vy: -(12 + world.cpu * .25) * S, r: (2 + world.cpu / 22) * S, life: 1, kind: world.odd ? 'hollin' : 'vapor' });
+  }
   for (const b of bits) {
     b.x += b.vx * dt; b.y += b.vy * dt;
-    if (b.kind === 'humo') { b.life -= dt * .55; b.r += 9 * S * dt; b.vx *= .97; }
+    if (SMOKE[b.kind]) { b.life -= dt * .55; b.r += 9 * S * dt; b.vx *= .97; }
     else { b.life -= dt * 1.2; b.vy += 130 * S * dt; }
   }
   bits = bits.filter(b => b.life > 0);
@@ -259,48 +341,99 @@ const box = (x, y, w, h, r, fill) => { g.fillStyle = fill; g.beginPath(); g.roun
 const rect = (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(x, y, w, h); };
 const poly = (fill, ...p) => { g.fillStyle = fill; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); };
 const disc = (x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, Math.max(0, r), 0, 7); g.fill(); };
+const halo = (x, y, r, color, a) => { const l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, `rgba(${color},${a})`); l.addColorStop(1, `rgba(${color},0)`); disc(x, y, r, l); };
 const stroke = (color, width, ...p) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
 const font = size => `600 ${size}px "Segoe UI", system-ui, sans-serif`;
 const text = (s, x, y, size, fill, align = 'center') => { g.font = font(size); g.textAlign = align; g.fillStyle = fill; g.fillText(s, x, y); };
 const noise = i => { const v = Math.sin(i * 127.1) * 43758.5; return v - Math.floor(v); };
+const SMOKE = { humo: '#7d8589', vapor: '#c9d2d7', hollin: '#3a3f43' };
 
-function scenery() {
-  const T = horizon(), ground = T - 12 * S, sky = g.createLinearGradient(0, 0, 0, T), L = laneH();
-  sky.addColorStop(0, C.sky[0]); sky.addColorStop(1, C.sky[1]);
-  rect(-20, -20, W + 40, T + 40, sky);
-  if (C.night) for (let i = 0; i < 46; i++) { g.globalAlpha = .25 + noise(i + 9) * .5; disc(noise(i) * W, noise(i + 50) * T * .6, .9, '#fff'); }
+const house = () => ({ x: Math.max(16, W * .05), w: 96 * S, h: 46 * S, ground: horizon() - 12 * S });
+const chimney = () => { const q = house(); return [q.x + q.w * .77, q.ground - q.h - 31 * S]; };
+/** El cielo cambia todo el tiempo, por eso va aparte del paisaje. */
+function heaven(now) {
+  const T = horizon(), { light, storm, sun } = world, dusk = 4 * light * (1 - light), grey = light > .4 ? '#76848e' : '#18212a';
+  const l = g.createLinearGradient(0, 0, 0, T);
+  l.addColorStop(0, mix(C.sky0, grey, storm * .8)); l.addColorStop(.55, mix(mix(C.sky0, C.sky1, .55), grey, storm * .7));
+  l.addColorStop(1, mix(mix(C.sky1, '#ef9a5b', dusk * .75), grey, storm * .55));
+  rect(-20, -20, W + 40, T + 40, l);
+  for (let i = 0; i < 46 && light < .5; i++) {
+    g.globalAlpha = Math.max(0, (.4 + noise(i + 9) * .4 + (calm ? 0 : Math.sin(now * 1.3 + i * 5) * .12)) * (1 - light * 2) * (1 - storm * .9));
+    disc(noise(i) * W, noise(i + 50) * T * .6, .6 + noise(i + 20) * .7, '#fff');
+  }
+  const x = sun.x * W, y = sun.y * T, r = (sun.day ? 17 : 14) * S;
+  g.globalAlpha = 1 - storm * .75; halo(x, y, r * 3, sun.day ? '255,233,168' : '207,219,230', sun.day ? .6 : .3);
+  disc(x, y, r, sun.day ? '#fbdc7c' : '#e8ecef');
+  if (!sun.day) for (const [dx, dy, q] of [[-4, -3, 3], [4, 2, 2.2], [-1, 6, 1.8]]) disc(x + dx * S, y + dy * S, q * S, '#cdd5db');
+  const cloud = mix(mix('#33465a', '#ffffff', light), grey, storm * .85), many = 3 + Math.round(storm * 6);
+  for (let i = 0; i < many; i++) {
+    const span = W + 260 * S, cx = (noise(i + 31) * span + (calm ? 0 : now * (4 + noise(i) * 6))) % span - 130 * S, cy = T * (.08 + noise(i + 70) * .3), k = (14 + noise(i + 5) * 12) * S;
+    g.globalAlpha = .3 + storm * .5;
+    g.fillStyle = cloud; g.beginPath();
+    for (const [dx, dy, q] of [[-1.5, .2, .75], [-.6, -.35, 1], [.5, -.2, 1.15], [1.6, .2, .8]]) { g.moveTo(cx + dx * k + q * k, cy + dy * k); g.arc(cx + dx * k, cy + dy * k, q * k, 0, 7); }
+    g.fill();
+  }
   g.globalAlpha = 1;
-  disc(W * .3, T * .26, 15 * S, C.night ? '#e8ecef' : '#f7d774');
+}
+function scenery() {
+  const T = horizon(), L = laneH(), { x: hx, w: hw, h: hh, ground } = house();
+  g.clearRect(0, 0, W, H);
   // La red e Internet: una ciudad a la derecha
   for (const [layer, color, tall] of [[0, C.far, .62], [1, C.near, .42]]) {
     for (let i = layer * 40, x = W * .6 + layer * 14; x < W + 30; i++) {
       const w = (24 + noise(i) * 30) * S, h = T * tall * (.45 + noise(i + 7) * .55) * (.55 + .45 * Math.min(1, (x - W * .55) / (W * .3)));
-      rect(x, ground - h, w + 1, h, color);
+      rect(x, ground - h, w + 1, h, color); rect(x, ground - h, w * .22, h, 'rgba(255,255,255,.05)');
+      if (noise(i + 13) > .6) rect(x + w * .5, ground - h - 11 * S, 1.6 * S, 11 * S, color);
       if (layer) for (let wy = ground - h + 7 * S; wy < ground - 8 * S; wy += 10 * S) for (let wx = x + 5 * S; wx < x + w - 6 * S; wx += 9 * S) if (noise(Math.round(wx * 3 + wy)) > .55) rect(wx, wy, 4 * S, 5 * S, C.window);
       x += w + 2 * S;
     }
   }
-  // Tu equipo: una casa a la izquierda
-  const hx = Math.max(16, W * .05), hw = 96 * S, hh = 46 * S;
   for (let i = 0; i < 7; i++) {
-    const x = Math.max(hx + hw + 24 * S, W * .2) + (i + noise(i + 3) * .4) * W * .05, r = (9 + noise(i) * 7) * S;
-    if (x > gate() - 40 * S) break;
-    rect(x - 1.5 * S, ground - r * 1.6, 3 * S, r * 1.6, C.near); disc(x, ground - r * 2, r, C.far);
+    const x = Math.max(hx + hw + 24 * S, W * .2) + (i + noise(i + 3) * .4) * W * .05, r = (9 + noise(i) * 7) * S, leaf = mix(C.grass, C.far, .45);
+    if (x > gate() - 60 * S) break;
+    rect(x - 1.5 * S, ground - r * 1.6, 3 * S, r * 1.6, C.near);
+    disc(x, ground - r * 2, r, leaf); disc(x - r * .5, ground - r * 1.6, r * .7, leaf); disc(x + r * .3, ground - r * 2.3, r * .55, mix(C.grass, '#ffffff', .1));
   }
-  rect(hx, ground - hh, hw, hh, C.near);
-  poly(C.far, hx - 9 * S, ground - hh, hx + hw / 2, ground - hh - 32 * S, hx + hw + 9 * S, ground - hh);
-  for (const x of [hx + 12 * S, hx + hw - 30 * S]) rect(x, ground - hh + 13 * S, 18 * S, 15 * S, C.window);
-  rect(hx + hw / 2 - 8 * S, ground - 28 * S, 16 * S, 28 * S, C.far);
-  rect(-20, ground, W + 40, H - ground + 20, C.grass);
+  // Tu equipo: una casa a la izquierda
+  rect(hx + hw * .7, ground - hh - 31 * S, 12 * S, 30 * S, mix(C.near, '#7a4a3a', .4));
+  rect(hx, ground - hh, hw, hh, mix(C.near, '#c9b79a', .25));
+  poly(mix(C.far, '#7a3f35', .4), hx - 9 * S, ground - hh, hx + hw / 2, ground - hh - 32 * S, hx + hw + 9 * S, ground - hh);
+  for (const x of [hx + 12 * S, hx + hw - 30 * S]) { rect(x, ground - hh + 13 * S, 18 * S, 15 * S, C.window); rect(x + 8.4 * S, ground - hh + 13 * S, 1.4 * S, 15 * S, C.near); }
+  rect(hx + hw / 2 - 8 * S, ground - 28 * S, 16 * S, 28 * S, C.far); disc(hx + hw / 2 + 4 * S, ground - 13 * S, 1.3 * S, C.window);
+  const grass = g.createLinearGradient(0, ground, 0, H);
+  grass.addColorStop(0, C.grass); grass.addColorStop(1, mix(C.grass, '#000000', .25));
+  rect(-20, ground, W + 40, H - ground + 20, grass);
   rect(-20, T, W + 40, L * 6, C.edge);
-  rect(-20, T + L, W + 40, L * 4, C.road);
+  const tar = g.createLinearGradient(0, T, 0, T + L * 6);
+  tar.addColorStop(0, mix(C.road, '#ffffff', .05)); tar.addColorStop(1, mix(C.road, '#000000', .12));
+  rect(-20, T + L, W + 40, L * 4, tar);
+  for (const i of [1.5, 2.5, 3.5, 4.5]) rect(-20, T + L * i - L * .16, W + 40, L * .42, 'rgba(0,0,0,.05)');  // huella oscura que dejan las ruedas
   for (const i of [1, 5]) rect(-20, T + L * i - 1, W + 40, 2, C.paint);
   for (const i of [2, 4]) for (let x = 0; x < W; x += 44 * S) rect(x, T + L * i - 1, 20 * S, 2, C.paint);
   for (const dy of [-3, 2]) rect(-20, T + L * 3 + dy, W + 40, 2, C.median);
+  for (const i of [1, 2, 3, 4]) rect(gateX(i) + (i < 3 ? 12 : -12) * S - 1.5 * S, T + L * i + 3, 3 * S, L - 6, C.paint);  // línea de detención
+  for (let x = 90 * S; x < W; x += 190 * S) {  // alumbrado
+    if (Math.abs(x - gate()) < 90 * S) continue;
+    stroke(C.steel, 2.4 * S, x, T + 2, x, T - 58 * S, x + 14 * S, T - 62 * S);
+    if (!C.night) continue;
+    disc(x + 15 * S, T - 61 * S, 2.6 * S, '#ffe7a8');
+    const glow = g.createRadialGradient(x + 15 * S, T + L * .8, 0, x + 15 * S, T + L * .8, 78 * S);
+    glow.addColorStop(0, 'rgba(255,226,150,.16)'); glow.addColorStop(1, 'rgba(255,226,150,0)');
+    rect(x - 65 * S, T, 160 * S, L * 2.4, glow);
+  }
   text('← ENTRA', 12, T + L * .66, 12 * S, C.paint, 'left'); text('SALE →', W - 12, T + L * 5.66, 12 * S, C.paint, 'right');
-  const size = Math.max(12, 13 * S);
-  text('Tu equipo', hx + hw / 2, ground - hh - 40 * S, size, C.text);
-  text('Red e Internet', W - 14, ground - T * .66, size, C.text, 'right');
+}
+/** Nombres del paisaje, con fondo propio para que se lean con cualquier cielo. */
+function signs() {
+  const q = house(), size = Math.max(12, 13 * S);
+  const sign = (s, x, y, right) => {
+    g.font = font(size);
+    const w = g.measureText(s).width + 12, left = right ? x - w : Math.max(4, x - w / 2);
+    box(left, y - size - 1, w, size + 8, 4, C.night ? 'rgba(10,15,18,.55)' : 'rgba(255,255,255,.72)');
+    text(s, left + 6, y + 1, size, C.text, 'left');
+  };
+  sign('Tu equipo' + (world.cpu == null ? '' : ` · CPU ${Math.round(world.cpu)} %`), q.x + q.w / 2, q.ground - q.h - 58 * S);
+  sign('Red e Internet', W - 10, q.ground - horizon() * .68, true);
 }
 /** El control cruza la calzada en diagonal: poste del fondo detrás de los autos, poste del frente delante. */
 function gatePlan(now) {
@@ -308,54 +441,103 @@ function gatePlan(now) {
 }
 function gateBack(now) {
   const { xb, yb, xf, yf, h, on } = gatePlan(now);
-  g.globalAlpha = !on ? .09 : lamp.r === 'pasa' ? .2 : .42;
+  g.globalAlpha = !on ? .06 : lamp.r === 'pasa' ? .13 : .34;
   poly(C[lamp.r], xb, yb, xb, yb - h, xf, yf - h, xf, yf);
   g.globalAlpha = 1;
   rect(xb - 4 * S, yb - h, 8 * S, h, C.steel);
 }
+/** Barrera de un carril. Siempre se levanta: el SOC mira, no bloquea. */
+function arm(i) {
+  const L = laneH(), x = gateX(i), y = horizon() + L * i - 1 * S, up = arms[i], a = (.5 - up) * Math.PI, len = L * (.92 + up * .25);
+  const ex = x + Math.cos(a) * len * .5 - (1 - up) * 5 * S, ey = y + Math.sin(a) * len;
+  box(x - 4 * S, y - 8 * S, 8 * S, 12 * S, 2, C.median);
+  stroke('#f2f3f0', 3.6 * S, x, y - 5 * S, ex, ey - 3 * S);
+  g.setLineDash([5 * S, 6 * S]); g.lineCap = 'butt'; g.strokeStyle = '#d23b33'; g.lineWidth = 3.6 * S;
+  g.beginPath(); g.moveTo(x, y - 5 * S); g.lineTo(ex, ey - 3 * S); g.stroke(); g.setLineDash([]);
+}
 function gateFront(now) {
-  const { xb, yb, xf, yf, h, on } = gatePlan(now), w = 118 * S;
+  const { xb, yb, xf, yf, h, on } = gatePlan(now), w = 126 * S;
   poly(C.steel, xf - 4 * S, yf - h, xb - 4 * S, yb - h, xb + 4 * S, yb - h, xf + 4 * S, yf - h);
-  rect(xf - 5 * S, yf - h, 10 * S, h, C.steel);
-  box(xb - w / 2, yb - h - 26 * S, w, 28 * S, 4 * S, C.night ? '#0e1519' : '#24333a');
-  text('CONTROL SOC', xb - 9 * S, yb - h - 8 * S, 12 * S, '#eef3f4');
+  rect(xf - 5 * S, yf - h, 10 * S, h, C.steel); rect(xf - 5 * S, yf - h, 3 * S, h, 'rgba(255,255,255,.18)');
+  box(xb - w / 2, yb - h - 26 * S, w, 28 * S, 4 * S, '#0e1519');
+  text('TOLLWATCH', xb - 9 * S, yb - h - 8 * S, 12 * S, '#eef3f4');
   disc(xb + w / 2 - 12 * S, yb - h - 12 * S, 5 * S, on ? C[lamp.r] : C.pasa);
 }
-/** Vehículo de costado: origen en el piso, entre las ruedas, y el frente a la derecha. */
-function vehicle(kind, color, burnt) {
-  const alpha = g.globalAlpha, wheel = x => { disc(x, -6, 7, '#14181b'); disc(x, -6, 3, '#99a3a9'); };
+
+/* Vehículos de costado: origen en el piso, entre las ruedas, y el frente a la derecha. */
+const nose = y => `L30,${y}Q34.5,${y + 1.5} 34.5,-10L34.5,-7Q34,-5 31,-5L-31,-5Q-34.5,-5 -34.5,-8Z`;
+const BODIES = [  // techo, silueta y vidrios: sedán, compacto, todoterreno, furgoneta y camioneta
+  { roof: -31, body: 'M-34.5,-8L-34,-17Q-32,-19.5 -25,-20Q-16,-30.5 -7,-31L4,-31Q12,-30.5 19,-20' + nose(-17.5), glass: ['M-20,-20Q-14,-27.5 -7,-28.4L-3,-28.4L-3,-20Z', 'M0,-20L0,-28.4L4,-28.4Q10,-28 15.5,-20Z'] },
+  { roof: -32, body: 'M-32,-8L-32.5,-19Q-30,-31 -21,-32L2,-32Q10,-31.5 18,-20.5' + nose(-17.5), glass: ['M-27.5,-20Q-25.5,-28.6 -20,-29.3L-7,-29.3L-7,-20Z', 'M-4,-20L-4,-29.3L2,-29.3Q8.5,-29 14.5,-20Z'] },
+  { roof: -36, body: 'M-34.5,-8L-34.5,-21Q-33,-34.5 -29,-36L4,-36Q11,-35.5 17.5,-23.5' + nose(-20.5), glass: ['M-30,-23Q-29,-32 -26,-33L-13,-33L-13,-23Z', 'M-10,-23L-10,-33L3,-33Q8.5,-32.5 13.5,-23Z'] },
+  { roof: -40, body: 'M-35,-8L-35.5,-36Q-35.5,-40 -31,-40L11,-40Q19,-39.5 26,-23' + nose(-19), glass: ['M6,-24L6,-36L11,-36Q16,-35.5 21,-24Z'] },
+  { roof: -32, body: 'M-34.5,-8L-34.5,-20.5L-6,-20.5L-3,-31.5Q-2,-32.5 0,-32.5L9,-32.5Q14,-32 19.5,-20.5' + nose(-18.5), glass: ['M-1.5,-21L0.5,-29.6L8.5,-29.6Q12,-29 16,-21Z'] },
+].map(b => ({ roof: b.roof, body: new Path2D(b.body), glass: b.glass.map(p => new Path2D(p)) }));
+function wheel(x, roll, r = 7) {
+  disc(x, 1 - r, r, '#14181b'); disc(x, 1 - r, r * .58, '#aab3b8'); disc(x, 1 - r, r * .5, '#5f696f');
+  g.strokeStyle = '#c4ccd0'; g.lineWidth = 1.3; g.beginPath();
+  for (let i = 0; i < 5; i++) { const a = roll + i * 1.2566; g.moveTo(x, 1 - r); g.lineTo(x + Math.cos(a) * r * .52, 1 - r + Math.sin(a) * r * .52); }
+  g.stroke(); disc(x, 1 - r, 1.3, '#dfe4e6');
+}
+function paintOf(color, top) {
+  const l = g.createLinearGradient(0, top, 0, -4);
+  l.addColorStop(0, mix(color, '#ffffff', .34)); l.addColorStop(.45, color); l.addColorStop(1, mix(color, '#000000', .38));
+  return l;
+}
+function beam(x, y) {
+  if (!C.night && world.storm < .5) return;
+  const l = g.createLinearGradient(x, 0, x + 74, 0);
+  l.addColorStop(0, 'rgba(255,240,190,.34)'); l.addColorStop(1, 'rgba(255,240,190,0)');
+  poly(l, x, y - 1.5, x + 74, y - 9, x + 74, 2, x, y + 3);
+}
+function vehicle(c, color) {
+  const kind = c.m?.kind || 'auto', alpha = g.globalAlpha, truck = kind === 'camion', front = truck ? 37 : 34, burnt = c.boom, roll = c.roll || 0;
   if (burnt) color = '#55504c';
-  g.globalAlpha = alpha * .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(0, 1, kind === 'moto' ? 22 : 38, 4, 0, 0, 7); g.fill(); g.globalAlpha = alpha;
+  g.globalAlpha = alpha * .32; g.fillStyle = '#000'; g.beginPath(); g.ellipse(0, 1, kind === 'moto' ? 23 : 39, 4, 0, 0, 7); g.fill(); g.globalAlpha = alpha;
   if (kind === 'moto') {
-    wheel(-14); wheel(14);
-    stroke(color, 5, -13, -10, 5, -11, 11, -21);
-    stroke(C.glass, 6, -5, -15, -1, -26); stroke(C.glass, 3, -1, -24, 9, -20);
-    disc(1, -32, 5, color);
-    return;
+    const suit = mix(color, '#000000', .45);
+    wheel(-15, roll, 7.5); wheel(15, roll, 7.5);
+    stroke(C.steel, 2, 15, -7, 9, -23, 13, -25); stroke('#2a3136', 4, -15, -7, -3, -9, 5, -10);
+    g.fillStyle = paintOf(color, -22); g.beginPath(); g.moveTo(-17, -17); g.quadraticCurveTo(-6, -15, -2, -18); g.quadraticCurveTo(5, -24, 11, -20); g.lineTo(6, -11); g.lineTo(-6, -11); g.closePath(); g.fill();
+    stroke('#2b343a', 5, -4, -17, 3, -13, 1, -7); stroke(suit, 8, -4, -20, 2, -30); stroke(suit, 3.4, 1, -28, 9, -23);
+    disc(4, -36, 5.4, color); g.fillStyle = C.glass; g.beginPath(); g.ellipse(6.6, -36, 2.8, 2.4, 0, 0, 7); g.fill();
+    box(13, -23, 4, 4, 2, '#fff3c4'); box(-19, -18, 3, 3, 1, c.brake ? '#ff5a4d' : '#a8322b');
+    return beam(18, -21);
   }
-  const truck = kind === 'camion', front = truck ? 36 : 32;
+  g.save(); g.translate(0, calm ? 0 : Math.sin(roll * .8) * .35); g.rotate(c.tilt || 0);
   if (truck) {
-    box(-38, -36, 50, 31, 2, color); box(14, -28, 23, 23, [3, 7, 2, 2], burnt ? color : C.steel); poly(C.glass, 22, -25, 31, -25, 35, -16, 22, -16);
-    for (const x of [-26, -13, 0]) rect(x, -34, 1.5, 27, 'rgba(0,0,0,.14)');
-    wheel(-26); wheel(-10); wheel(26);
+    box(-39, -40, 52, 32, 2, paintOf(color, -40));
+    for (const x of [-29, -19, -9, 1]) rect(x, -38, 1, 28, 'rgba(0,0,0,.16)');
+    rect(-39, -11, 74, 5, '#262d32');
+    g.fillStyle = burnt ? color : paintOf(mix(C.steel, C.publica, .35), -31); g.beginPath();
+    g.moveTo(15, -8); g.lineTo(15, -29); g.quadraticCurveTo(15, -32, 18, -32); g.lineTo(27, -32); g.quadraticCurveTo(31, -32, 33, -26); g.lineTo(37, -17); g.lineTo(37, -8); g.closePath(); g.fill();
+    poly(C.glass, 22, -29, 27.5, -29, 31.5, -19, 22, -19); poly('rgba(255,255,255,.22)', 24, -29, 26, -29, 24, -19, 22, -19);
   } else {
-    poly(color, -24, -18, -14, -30, 9, -30, 21, -18); box(-34, -19, 68, 14, [6, 8, 4, 4], color);
-    poly(C.glass, -19, -18.5, -12, -27.5, -3, -27.5, -3, -18.5); poly(C.glass, 0, -18.5, 0, -27.5, 8, -27.5, 16, -18.5);
-    rect(-34, -10, 68, 2, 'rgba(0,0,0,.18)');
-    wheel(-20); wheel(20);
+    const b = c.body || BODIES[0];
+    g.fillStyle = burnt ? color : paintOf(color, b.roof); g.fill(b.body);
+    g.fillStyle = C.glass; for (const p of b.glass) g.fill(p);
+    if (!burnt) {
+      stroke('rgba(255,255,255,.28)', 1, -30, -17.4, 29, -15.6);
+      stroke('rgba(0,0,0,.25)', .8, -2, -20, -2, -8); rect(2, -15, 4, 1.3, 'rgba(0,0,0,.35)');
+      rect(-33, -7.5, 66, 2.5, 'rgba(0,0,0,.35)');
+    }
+    for (const x of [-20, 20]) disc(x, -6, 8.6, 'rgba(12,16,18,.85)');
   }
-  if (burnt) return;
-  box(front - 2, -15, 4, 4, 1, '#fff3c4'); box(truck ? -38 : -34, -15, 3, 4, 1, '#d8433b');
-  if (C.night) {
-    const l = g.createLinearGradient(front, 0, front + 60, 0);
-    l.addColorStop(0, 'rgba(255,240,190,.32)'); l.addColorStop(1, 'rgba(255,240,190,0)');
-    poly(l, front, -14, front + 60, -20, front + 60, 1, front, -10);
+  if (!burnt) {
+    const tail = truck ? -39 : -34.5;
+    box(front - 4, -15.5, 4.5, 4, 1.5, '#fff6d2'); box(tail, -15.5, 3, 5, 1, c.brake || c.state === 'scene' ? '#ff4a3d' : '#a8322b');
+    if (c.brake) { g.globalAlpha = alpha * .35; disc(tail, -13, 6, '#ff4a3d'); g.globalAlpha = alpha; }
+    if (c.state === 'pull' && Math.sin(c.t * 9) > 0) { disc(front - 5, -10, 2.4, '#ffb02e'); disc(-32, -9, 2.4, '#ffb02e'); }
   }
+  g.restore();
+  for (const x of truck ? [-28, -13, 26] : [-20, 20]) wheel(x, roll);
+  if (!burnt) beam(front, -13);
 }
 function robber(x, running, t) {
-  const ink = '#20262a', leg = running ? Math.sin(t * 16) * 6 : 3;
+  const ink = '#20262a', leg = running ? Math.sin(t * 16) * 6 : 3, sway = running || calm ? 0 : Math.sin(t * 3) * 1.2;
   g.beginPath(); g.ellipse(x, -21, 11, 24, 0, 0, 7); g.fillStyle = 'rgba(255,255,255,.16)'; g.fill();
-  stroke(ink, 4, x - leg, 0, x, -14, x + leg, 0);
+  stroke(ink, 4, x - leg, 0, x + sway, -14, x + leg, 0);
+  x += sway;
   box(x - 6, -30, 12, 18, 4, '#f1f1ec'); for (const y of [-27, -22, -17]) rect(x - 6, y, 12, 2.4, ink);
   disc(x, -36, 6, '#e0ab86'); disc(x, -41, 5.5, ink); rect(x - 6, -39, 12, 4.5, ink); rect(x - 3.5, -37.6, 2.4, 1.8, '#fff'); rect(x + 1.2, -37.6, 2.4, 1.8, '#fff');
   stroke(ink, 3.5, x - 4, -26, x - 14, -23);
@@ -367,26 +549,40 @@ function bomb(x, y, t) {
   disc(x + 10, y - 19, 2.5 + Math.abs(Math.sin(t * 14)) * 2.5, '#ffd24a');
 }
 function flames(c) {
-  for (const [x, h] of [[-16, 15], [2, 22], [17, 13]]) {
-    const f = h + Math.sin(c.t * 11 + x) * (calm ? 1 : 5);
-    poly('#e8622a', x - 7, -17, x, -17 - f, x + 7, -17); poly('#ffc04d', x - 3.5, -17, x, -17 - f * .55, x + 3.5, -17);
+  halo(0, -20, 52 + (calm ? 0 : Math.sin(c.t * 7) * 4), '232,98,42', .55);
+  for (const [x, h] of [[-19, 13], [-8, 21], [4, 26], [15, 17], [23, 10]]) {
+    const f = h + Math.sin(c.t * 11 + x) * (calm ? 1 : 5), lean = calm ? 0 : Math.sin(c.t * 6 + x) * 3;
+    for (const [color, q] of [['#e8622a', 1], ['#ffc04d', .58]]) {
+      g.fillStyle = color; g.beginPath(); g.moveTo(x - 7 * q, -17); g.quadraticCurveTo(x - 6 * q, -17 - f * q * .5, x + lean, -17 - f * q); g.quadraticCurveTo(x + 7 * q, -17 - f * q * .45, x + 7 * q, -17); g.closePath(); g.fill();
+    }
   }
+}
+function drawPatrol(c) {
+  const p = c.cop, k = S * (.9 + (c.d > 0 ? 5 : 0) * .03), red = calm || Math.sin(p.t * 9) > 0;  // menos de 3 destellos por segundo
+  const alpha = Math.max(0, c.a);
+  g.save(); g.translate(p.x, p.y); g.scale(k * c.d, k);
+  g.globalAlpha = alpha; halo(red ? -5 : 4, -34, 40, red ? '255,59,48' : '47,123,255', .5);
+  vehicle({ body: BODIES[0], roll: p.roll }, '#eef1f3');
+  box(-24, -17.5, 45, 7, 1.5, '#1d2a36'); g.save(); g.translate(-1.5, 0); g.scale(c.d, 1); text('PATRULLA', 0, -11.8, 6.4, '#fff'); g.restore();
+  box(-9, -35, 8, 4, 1.5, red ? '#ff3b30' : '#6e2420'); box(-1, -35, 8, 4, 1.5, red ? '#1d3b75' : '#2f7bff');
+  g.restore();
 }
 function drawCar(c) {
   const k = S * (.9 + c.lane * .03), stopped = c.state !== 'go', crashed = c.result === 'alta' && (c.state === 'scene' || c.state === 'fade');
-  const alpha = Math.max(0, c.a), roof = { camion: -37, moto: -38, auto: -31 }[c.m.kind];
+  const alpha = Math.max(0, c.a), roof = { camion: -41, moto: -42 }[c.m.kind] || c.body.roof, color = mix(C[c.m.net] || C.lan, c.tone < 0 ? '#000000' : '#ffffff', Math.abs(c.tone) * 1.6);
   g.save();
   g.globalAlpha = alpha;
   g.translate(c.x, c.y); g.scale(k, k);
+  if (world.storm > .4) { g.globalAlpha = alpha * (world.storm - .3) * .3; g.fillStyle = color; g.beginPath(); g.ellipse(0, 7, 30, 5, 0, 0, 7); g.fill(); g.globalAlpha = alpha; }  // reflejo en el piso mojado
   g.save(); g.scale(c.d, 1);
-  if (crashed) for (let i = 0; i < 4; i++) rect(36, -26 + i * 7, 9, 7, i % 2 ? '#f4f4f0' : C.alta);  // la barrera
+  if (crashed) for (let i = 0; i < 4; i++) rect(37, -26 + i * 7, 9, 7, i % 2 ? '#f4f4f0' : C.alta);  // la barrera
   g.rotate(stopped ? c.rot : 0);
-  vehicle(c.m.kind, C[c.m.net] || C.lan, c.boom);
-  if (crashed) { poly('#14181b', 36, -22, 24, -17, 30, -12, 23, -7, 36, -4); stroke('#dfe6e9', 1.4, 3, -26, 8, -22, 5, -21, 11, -19); }
+  vehicle(c, color);
+  if (crashed) { poly('#14181b', 37, -22, 25, -18, 31, -13, 24, -8, 37, -4); stroke('#dfe6e9', 1.2, 4, -28, 8, -24, 6, -22, 12, -20); stroke('#20272c', 1.5, 20, -20, 26, -25, 32, -21); }
   g.restore();
-  if (c.result === 'baja') { rect(-c.d * 14 - 1, roof - 20, 2, 22, C.steel); poly(C.baja, -c.d * 14, roof - 20, -c.d * 33, roof - 13, -c.d * 14, roof - 6); }
+  if (c.result === 'baja') { const w = calm ? 0 : Math.sin(c.t * 9) * 2; rect(-c.d * 14 - 1, roof - 20, 2, 22, C.steel); poly(C.baja, -c.d * 14, roof - 20, -c.d * 33, roof - 13 + w, -c.d * 14, roof - 6); }
   if (c.result === 'pasa') { disc(0, roof - 11, 7, C.pasa); stroke(C.night ? '#10201a' : '#fff', 2, -3, roof - 11, -.5, roof - 8.5, 3.5, roof - 14); }
-  if (c.result === 'media' && c.state === 'scene') robber(48 + Math.max(0, 1 - c.t) * 70, c.t < 1, c.t);
+  if (c.result === 'media' && c.state === 'scene') robber(50 + Math.max(0, 1 - c.t) * 70, c.t < 1, c.t);
   if (c.result === 'media' && c.state === 'fade') { g.translate(0, roof + 4); g.scale(.8, .8); robber(0, false, 0); }
   if (c.result === 'critica' && !c.boom) bomb(0, roof - 9, c.t);
   if (c.boom) {
@@ -396,31 +592,54 @@ function drawCar(c) {
   }
   g.restore();
   // Nombre: siempre en los incidentes; en el tráfico normal, si hay lugar
-  if (!stopped && !c.hover && cars.length > 15) return;
+  if (!stopped && !c.hover && cars.length > (W < 700 ? 4 : 15)) return;
   const name = cut(c.m.who, 17) + (c.all.length > 1 ? ` ×${c.all.length}` : ''), size = Math.max(10.5, 11.5 * S), y = c.y + size + 1;
   g.font = font(size);
   const w = g.measureText(name).width + 8;
   g.globalAlpha = alpha;
   box(c.x - w / 2, y - size + 1, w, size + 4, 3, C.night ? 'rgba(10,15,18,.78)' : 'rgba(255,255,255,.88)');
   text(name, c.x, y + 1, size, C.text);
-  if (c.m.sample && c.result) text('EJEMPLO', c.x, c.y - 66 * S, 11 * S, C.text);
+  if (c.m.sample && c.result) text('EJEMPLO', c.x, c.y - 66 * S, 11 * S, '#ffffff');
+  g.globalAlpha = 1;
+}
+function rain(now) {
+  const n = Math.round(Math.max(0, world.storm - .45) * (calm ? 60 : 260));
+  if (!n) return;
+  g.strokeStyle = C.night ? 'rgba(170,200,225,.35)' : 'rgba(90,115,135,.4)'; g.lineWidth = 1; g.beginPath();
+  for (let i = 0; i < n; i++) {
+    const v = 520 + noise(i) * 260, y = (noise(i + 300) * H + (calm ? 0 : now * v)) % (H + 30) - 15, x = noise(i + 600) * (W + 90) - y * .16;
+    g.moveTo(x, y); g.lineTo(x - 2.6, y + 14 * S);
+  }
+  g.stroke();
+}
+function drawBits(chimneys) {
+  for (const b of bits) {
+    const smoke = SMOKE[b.kind];
+    if ((b.kind === 'vapor' || b.kind === 'hollin') !== chimneys) continue;
+    g.globalAlpha = Math.max(0, b.life) * (smoke ? .5 : 1);
+    disc(b.x, b.y, b.r * (smoke ? 1 : b.life), smoke || (b.life > .6 ? '#ffd24a' : '#f0682c'));
+  }
   g.globalAlpha = 1;
 }
 function draw(now) {
   if (stale) { stale = false; g = backdrop.getContext('2d'); scenery(); g = screen2d; }
   g.save();
+  heaven(now);
   g.drawImage(backdrop, 0, 0, W, H);
+  if (world.storm > .3) rect(0, horizon(), W, laneH() * 6, `rgba(8,14,20,${(world.storm - .3) * .3})`);  // asfalto mojado
   if (shake && !calm) g.translate((Math.random() - .5) * shake * 14, (Math.random() - .5) * shake * 14);
+  drawBits(true);
+  signs();
   gateBack(now);
-  for (const c of [...cars].sort((a, b) => a.y - b.y)) drawCar(c);
-  for (const b of bits) {
-    const smoke = b.kind === 'humo';
-    g.globalAlpha = Math.max(0, b.life) * (smoke ? .5 : 1);
-    disc(b.x, b.y, b.r * (smoke ? 1 : b.life), smoke ? '#7d8589' : b.life > .6 ? '#ffd24a' : '#f0682c');
-  }
-  g.globalAlpha = 1;
+  const layers = cars.map(c => [c.y, () => drawCar(c)]);
+  for (const c of cars) if (c.cop) layers.push([c.cop.y - .5, () => drawPatrol(c)]);
+  for (let i = 1; i < 5; i++) layers.push([horizon() + laneH() * i + 1, () => arm(i)]);
+  for (const [, paint] of layers.sort((a, b) => a[0] - b[0])) paint();
+  drawBits(false);
   gateFront(now);
   g.restore();
+  rain(now);
+  if (world.flash) rect(0, 0, W, H, `rgba(225,235,255,${world.flash * .35})`);
 }
 let last = 0;
 function frame(ms) {
@@ -430,6 +649,7 @@ function frame(ms) {
     const w = W, h = H; resize();
     for (const c of cars) { c.x *= W / w; c.x0 *= W / w; c.y0 *= H / h; c.y = laneY(c.state === 'go' ? c.lane : c.d > 0 ? 5 : 0); }  // cada uno sigue en su carril
   }
+  if (now - skyAt > 20) { skyAt = now; setSky(); }
   if (!paused) step(dt, now);
   draw(now);
   requestAnimationFrame(frame);
@@ -500,6 +720,14 @@ function receive(s) {
   for (const e of entries) e.result = resultOf(e.move);  // por si se marcó un falso positivo en el panel
   drawLog();
 }
+/** El paisaje resume el estado del equipo: el clima sigue a la alerta abierta más grave de los últimos 15 minutos. */
+function weather(s) {
+  const worst = Math.max(0, ...[...alerts.values()].filter(a => a.last > s.now - 900 && ['nueva', 'en_curso', 'escalada'].includes(a.status)).map(a => a.level));
+  world.target = worst >= 15 ? 1 : worst >= 12 ? .7 : worst >= 7 ? .4 : 0;
+  const load = s.status.load || [];
+  world.cpu = load.length ? Math.max(...load.map(x => x.cpu)) : null;  // Windows ya incluye lo que usa WSL
+  world.odd = s.status.odd_usage;
+}
 async function poll() {
   try {
     const r = await fetch(`/api/state?alerts=${revs.alerts}&flows=${revs.flows}&http=${revs.http}`);
@@ -514,6 +742,7 @@ async function poll() {
     $('sources').replaceChildren(el('i', { class: bad.length ? 'bad' : 'good' }, bad.length ? 'Con problemas: ' : 'Vigilando: '),
       bad.length ? bad.map(x => `${x.name} (${cut(x.msg, 50)})`).join(', ') : s.status.sources.map(x => x.name).join(', '));
     receive(s);
+    weather(s);
   } catch (e) {
     console.error(e);
     $('sources').replaceChildren(el('i', { class: 'bad' }, 'Sin conexión con el SOC'));
@@ -526,6 +755,18 @@ document.addEventListener('visibilitychange', () => {
   drawLog();
 });
 $('pause').addEventListener('click', () => setPaused(!paused));
-$('theme').addEventListener('click', () => setTheme(C.night ? 'light' : 'dark'));
-setTheme(localStorage.getItem('theme') || 'dark');
-renderSide(); resize(); requestAnimationFrame(frame); poll();
+$('sky').addEventListener('click', () => {
+  const all = Object.keys(SKIES);
+  sky = all[(all.indexOf(sky) + 1) % all.length];
+  localStorage.setItem('sky', sky);
+  setSky();
+});
+function setTheme(name) {
+  document.documentElement.dataset.theme = name;
+  localStorage.setItem('theme', name);
+  $('theme').textContent = name === 'dark' ? 'Tema claro' : 'Tema oscuro';
+  C.text = null;  // los colores de los resultados dependen del tema
+  setSky();
+}
+$('theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+setTheme(localStorage.getItem('theme') || 'dark'); renderSide(); resize(); requestAnimationFrame(frame); poll();

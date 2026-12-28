@@ -1,6 +1,6 @@
 # Agente Windows del SOC. Corre SIN admin, solo lectura.
 # Lo lanza el servidor desde Kali (interop de WSL) y emite una linea JSON por evento.
-param([int]$Interval = 2)
+param([int]$Interval = 2, [int]$Owner = 0)
 
 # Si nos lanzan desde PowerShell 7 heredamos sus modulos, incompatibles con 5.1.
 $env:PSModulePath = "$PSHOME\Modules;$env:ProgramFiles\WindowsPowerShell\Modules"
@@ -8,6 +8,9 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $out = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object System.Text.UTF8Encoding($false)))
 $out.AutoFlush = $true
+
+# En Windows, escribir en un pipe roto no da error: si el servidor muere de golpe solo se nota mirando su proceso.
+$boss = if ($Owner) { try { [Diagnostics.Process]::GetProcessById($Owner) } catch { exit 0 } }
 
 Add-Type -TypeDefinition @'
 using System;
@@ -156,7 +159,7 @@ public static class SocNet {
 
 function Send-Event($obj) {
     # Si el servidor murio, el pipe esta roto: terminar en vez de quedar huerfano.
-    try { $out.WriteLine((ConvertTo-Json $obj -Compress -Depth 4)) } catch { exit 0 }
+    try { $out.WriteLine((ConvertTo-Json $obj -Compress -Depth 4)) } catch { [Environment]::Exit(0) }
 }
 
 # Validar una firma puede tardar segundos (consulta revocacion): va en otro hilo para no frenar el sondeo.
@@ -290,7 +293,7 @@ function Send-Registry {
 Send-Event @{ t = 'hello'; pid = $PID; profile = $env:USERPROFILE; appdata = $env:APPDATA; programdata = $env:ProgramData
     documents = [Environment]::GetFolderPath('MyDocuments') }
 $slow = [DateTime]::MinValue; $measure = [DateTime]::MinValue
-while ($true) {
+while (-not ($boss -and $boss.HasExited)) {
     try {
         Send-Signatures
         $ids = [SocNet]::Pids()
@@ -306,3 +309,4 @@ while ($true) {
     }
     Start-Sleep -Seconds $Interval
 }
+[Environment]::Exit(0)  # exit esperaria al hilo que valida firmas

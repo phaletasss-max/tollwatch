@@ -1,0 +1,257 @@
+# Guía de uso
+
+Cómo usar TollWatch todos los días, aunque nunca hayas usado un SOC. Las capturas tienen datos inventados.
+
+- [Empezar](#empezar)
+- [Los primeros diez minutos](#los-primeros-diez-minutos)
+- [La carretera](#la-carretera)
+- [La ficha](#la-ficha)
+- [El panel](#el-panel)
+- [Atender una alerta](#atender-una-alerta)
+- [Qué hago si…](#qué-hago-si)
+- [Configurar](#configurar)
+- [Consumo](#consumo)
+- [Desde el celular](#desde-el-celular)
+- [Ver el tráfico HTTPS](#ver-el-tráfico-https)
+- [Que arranque con Windows](#que-arranque-con-windows)
+- [Problemas comunes](#problemas-comunes)
+- [Glosario](#glosario)
+
+## Empezar
+
+| Sistema | Qué necesitás | Cómo se abre |
+|---|---|---|
+| Windows | Python 3.9 o posterior, o WSL con Python | Doble clic en `SOC.cmd` |
+| Linux, WSL, macOS | Python 3.9 o posterior | `sh soc.sh --abrir` |
+| Android con Termux | `pkg install python openssl-tool` | `sh soc.sh` |
+
+No hace falta ser administrador. La primera vez puede tardar un poco más, porque instala PyYAML en una carpeta propia si falta.
+
+- Carretera: <http://127.0.0.1:3054>
+- Panel completo: <http://127.0.0.1:8900>
+
+**Solo vigila mientras está abierto.** Para detenerlo, cerrá la ventana o apretá Ctrl+C. Las alertas quedan guardadas.
+
+Si solo querés ver cómo es, `python3 tools/demo.py` lo abre con datos inventados. Usa los mismos puertos, así que cerrá antes el SOC.
+
+## Los primeros diez minutos
+
+1. **Mirá qué está vigilando.** Arriba, junto a «Vigilando», aparecen las fuentes activas. En Windows con WSL tienen que figurar Windows y Linux.
+2. **Mirá los ejemplos.** En la guía de la derecha, «Ver ejemplo» muestra cada resultado sin crear alertas.
+3. **Probá que detecta.** En Linux, WSL o macOS, con el SOC abierto, ejecutá `python3 tools/simulacro.py`. Corre scripts inofensivos que imitan
+   ataques y compara lo detectado con lo esperado.
+4. **Enseñale qué es normal.** Los primeros días van a aparecer avisos de programas que usás siempre. En la ficha de cada uno podés permitirlos.
+5. **Opcional:** descargá las listas de direcciones maliciosas con `sh soc.sh --update-iocs` (o `SOC.cmd --update-iocs`) y volvé a abrir el SOC.
+
+## La carretera
+
+![Carretera](carretera.png)
+
+Tu equipo es la casa de la izquierda; la red e Internet, la ciudad de la derecha. Lo que va a la derecha sale y lo que va a la izquierda entra.
+
+| Vehículo | Qué es |
+|---|---|
+| Auto | Una conexión |
+| Moto | Una petición web (con el proxy activo) |
+| Camión | Un programa, un archivo o un inicio de sesión |
+
+El color indica con quién habla: azul para Internet, violeta para tu red local y gris para el propio equipo. Un programa usa siempre el mismo modelo.
+
+| En el control | Resultado | Qué hacer |
+|---|---|---|
+| Sigue con un tilde | Pasó sin alertas | Nada |
+| Lleva un banderín | Aviso, nivel 1 a 6 | Mirarlo cuando puedas |
+| Aparece un asaltante | Sospechoso, 7 a 11 | Revisarlo en el día |
+| Choca y llega la patrulla | Amenaza, 12 a 14 | Revisarlo dentro de la hora |
+| Explota y llega la patrulla | Crítico, 15 | Revisarlo ya |
+
+La barrera se levanta siempre: **TollWatch avisa, no bloquea.** Un choque quiere decir que lo detectó, no que lo frenó.
+
+El paisaje también informa:
+
+- **Clima:** nubes, lluvia o tormenta si en los últimos 15 minutos hubo una alerta media, alta o crítica que sigue abierta. Al cerrarla o marcarla como falso positivo, despeja.
+- **Humo de la casa:** crece con la CPU. Es negro si un programa consume fuera de lo habitual.
+- **Cielo:** sigue la hora real. El botón «Cielo» lo deja siempre de día o de noche.
+
+«Pausar» congela la imagen, no la vigilancia. Si tu sistema tiene activado «reducir movimiento», la carretera usa menos animación.
+
+## La ficha
+
+![Ficha](ficha.png)
+
+Un clic en un vehículo, o en una fila del registro, abre su ficha:
+
+- **De dónde vino:** qué programa lo inició, quién inició a ese, y con qué comando.
+- **Huellas digitales:** identifican un archivo, una clave o un certificado exactos. Sirven para buscarlos en VirusTotal.
+- **Tokens:** si viajaba una credencial, de qué tipo y dónde. El valor nunca se guarda.
+- **El otro equipo:** IP, nombre, historial y otras alertas suyas.
+
+Desde ahí se puede permitir o vigilar ese puerto, esa IP o ese script.
+
+## El panel
+
+![Panel](panel.png)
+
+| Pestaña | Para qué sirve |
+|---|---|
+| Panel | Resumen: riesgo, alertas abiertas, plazos y mapa de conexiones |
+| Alertas | La lista de trabajo |
+| Conexiones | Con quién habló cada programa |
+| Consumo | CPU, memoria y disco de cada programa |
+| HTTP | Peticiones web, si el proxy está activo |
+| Puertos | Qué programas aceptan conexiones |
+| Reglas | Qué se busca; cada regla se puede desactivar |
+
+El buscador acepta texto o filtros, y se pueden combinar:
+
+| Escribís | Encontrás |
+|---|---|
+| `proc:chrome` | Lo de Chrome |
+| `dir:in` | Lo que entró |
+| `port:443` | El puerto 443 |
+| `nivel:>=12` | Alertas altas y críticas |
+| `proc:chrome !google` | Lo de Chrome que no menciona Google |
+
+## Atender una alerta
+
+![Alertas](alertas.png)
+
+1. En **Alertas**, empezá por la de nivel más alto o la que esté fuera de plazo.
+2. Leé el detalle y seguí la lista **Qué revisar**.
+3. Preguntate: ¿conozco este programa? ¿Estaba haciendo algo que lo explique? ¿Está en una carpeta normal y firmado?
+4. Escribí una nota con lo que viste y elegí una decisión:
+
+| Decisión | Cuándo |
+|---|---|
+| En curso | La estás mirando. Frena el plazo |
+| Falso positivo | Es normal. Esa misma alerta no vuelve a avisar |
+| Cerrada | Resuelta. Si vuelve a pasar después de una hora, se reabre |
+| N2 o N3 | Necesitás ayuda de alguien con más experiencia |
+
+**Exportar ticket** genera un archivo con todo para pasárselo a otra persona. Revisalo antes: puede tener rutas, comandos y direcciones de tu equipo.
+
+### Rutina sugerida
+
+- **Al empezar el día:** que las fuentes estén activas, y las alertas de nivel 12 o más.
+- **Al terminar:** que no quede nada fuera de plazo.
+- **Una vez por semana:** Puertos y Consumo, actualizar las listas y ajustar las reglas que avisan de más.
+
+## Qué hago si…
+
+**…entró alguien por SSH o Escritorio remoto.** Mirá la IP en la ficha. Si es un equipo de tu trabajo o tu casa, preguntale a quien lo maneja y
+permitila. Si no la reconocés, desconectá la red, cambiá la contraseña desde otro equipo y revisá las claves autorizadas (`~/.ssh/authorized_keys`).
+
+**…un script de Python aparece como peligroso.** La ficha muestra las líneas que lo delatan. Si lo escribiste vos, permitilo. Si no sabés de dónde
+salió, no lo vuelvas a ejecutar y mirá en «De dónde vino» quién lo abrió. Las herramientas de seguridad suelen aparecer, porque mencionan
+los mismos comandos que buscan.
+
+**…un programa usa mucha CPU.** En Consumo, comparalo con lo habitual. Compilar o editar un video es normal. Un programa desconocido en una carpeta temporal, no.
+
+**…hay un puerto abierto que no conozco.** En Puertos se ve qué programa lo abrió. `127.0.0.1` solo lo alcanza tu equipo; `0.0.0.0` o `::` lo puede alcanzar la red.
+
+**…hay una conexión con una dirección maliciosa.** Desconectá la red, anotá el programa y su ruta, y no borres el archivo: sirve para investigar. Pasale el antivirus.
+
+**…hay demasiados avisos de lo mismo.** Si es siempre el mismo caso, marcalo como falso positivo. Si es un puerto, una IP o un programa tuyo, permitilo
+en Configurar. Si la regla no te sirve, bajale el nivel. Desactivarla es lo último: deja de avisar también cuando importa.
+
+## Configurar
+
+![Niveles](configurar.png)
+
+En <http://127.0.0.1:3054/config>. Se aplica al instante, sin reiniciar.
+
+- **Puertos, IPs y dominios, Programas:** «Permitir» calla los avisos por usarlos; «Avisar» crea una alerta cada vez que aparecen, con el nivel que elijas.
+- **Niveles:** cuán grave es cada regla.
+- **Plazos:** cuánto tiempo hay para atender y cuántos días se guarda el historial.
+
+| Quiero | Cómo |
+|---|---|
+| Que 8080 no avise, porque es mi servidor de pruebas | Puertos: `8080`, Permitir |
+| Enterarme si alguien usa 3389 | Puertos: `3389`, Avisar, nivel 12 |
+| Enterarme de cualquier puerto nuevo | Puertos: «Avisar de todo puerto abierto que no permití» |
+| Que la IP de un servidor conocido no avise | IPs y dominios: la IP, Permitir |
+
+Si dos reglas coinciden, gana «Avisar». Permitir un puerto no calla lo demás: si el programa hace algo peligroso, avisa igual.
+Permitir una IP tampoco anula las listas de amenazas.
+
+## Consumo
+
+![Consumo](consumo.png)
+
+Cada programa aparece con lo que usa ahora y lo que suele usar. Durante la primera hora de uso dice «Aprendiendo».
+El número de la pestaña indica cuántos están fuera de lo habitual. Los detalles están en el [README](../README.md#consumo).
+
+## Desde el celular
+
+Abrí el SOC con `SOC.cmd --red` o `sh soc.sh --red`. La ventana muestra una dirección, una clave y la huella del certificado.
+
+1. Con el celular en la misma red, abrí esa dirección.
+2. El navegador avisa que no conoce el certificado, porque lo crea tu equipo. Compará la huella y, si coincide, seguí. Si no coincide, no sigas.
+3. Escribí la clave.
+
+Quien tenga la clave puede ver y modificar todo. No lo uses en redes ajenas, y cambiala con `--red --nueva-clave` si se la pasaste a alguien.
+
+### No abre desde otro equipo
+
+Casi siempre es el firewall. **Si el SOC corre en WSL**, Windows suele bloquear lo que entra, y abrirlo requiere una sola vez un administrador. En PowerShell:
+
+```powershell
+New-NetFirewallHyperVRule -Name TollWatch -DisplayName TollWatch -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8901
+```
+
+Se deshace con `Remove-NetFirewallHyperVRule -Name TollWatch`. Alcanza si WSL usa la red en modo `mirrored`; con el modo NAT, que es el
+predeterminado, además hay que redirigir el puerto con `netsh interface portproxy`. En una PC del trabajo, pedile permiso a quien la administra.
+
+**Sin administrador**, si ya podés entrar por SSH a ese equipo, abrí un túnel desde el otro y usá `http://127.0.0.1:3054`. No hace falta `--red`:
+
+```sh
+ssh -L 3054:127.0.0.1:3054 -L 8900:127.0.0.1:8900 usuario@equipo
+```
+
+## Ver el tráfico HTTPS
+
+Sin esto, el SOC ve con quién habla cada programa, pero no qué página pide. Activarlo tiene un costo: instala un certificado que permite
+descifrar tu propio tráfico. Usalo solo si lo necesitás.
+
+1. Instalá [mitmproxy](https://mitmproxy.org) donde corre el SOC, y abrí el SOC.
+2. Ejecutá `HTTPS-activar.cmd`. Windows pregunta si confiás en el certificado: es el de mitmproxy, creado en tu equipo.
+3. Cerrá y volvé a abrir el navegador. Las páginas aparecen en la pestaña HTTP y como motos en la carretera.
+4. **Al terminar, ejecutá `HTTPS-desactivar.cmd`.** Restaura la configuración que tenías y quita el certificado.
+
+Firefox usa su propia lista de certificados y puede rechazarlo. Si un sitio deja de funcionar, agregalo a `tls_passthrough`.
+
+## Que arranque con Windows
+
+No arranca solo. Si querés que lo haga al iniciar sesión, sin ser administrador:
+
+1. Clic derecho en `SOC.cmd`, **Mostrar más opciones**, **Crear acceso directo**.
+2. Apretá Win+R, escribí `shell:startup` y Enter.
+3. Mové el acceso directo a esa carpeta. En sus propiedades, elegí **Ejecutar: Minimizada**.
+
+Abre también el navegador. Para que deje de arrancar, borrá ese acceso directo.
+
+## Problemas comunes
+
+| Qué pasa | Qué hacer |
+|---|---|
+| «No se pudo abrir el puerto» | Ya hay un SOC o una demo abiertos. Cerralos, o cambiá `web_port` y `road_port` en `config.json` |
+| «Sin conexión con el SOC» | Se cerró la ventana. Volvé a abrir `SOC.cmd` y la página se reconecta sola |
+| La carretera está vacía | Si no hay conexiones nuevas, es normal. Abrí una página. Fijate también que no esté en «Pausar» |
+| «Aprendiendo» no termina | Cuenta una hora de uso de cada programa, no de reloj |
+| No hay motos | Hace falta el proxy: ver [Ver el tráfico HTTPS](#ver-el-tráfico-https) |
+| La ficha dice que no hay datos del proceso | El programa terminó antes de poder leerlo, o es de otro usuario |
+| Pide `openssl` | Solo hace falta para `--red`. En Windows alcanza con Git para Windows o WSL |
+| Quiero empezar de cero | Cerrá el SOC y borrá la carpeta de datos: `~/.local/share/soc-l1`, o `%LOCALAPPDATA%\soc-l1` en Windows sin WSL. Se pierden alertas, permisos y lo aprendido |
+
+## Glosario
+
+- **SOC:** centro de operaciones de seguridad. El nivel 1 recibe las alertas, las revisa y decide si las pasa a otro nivel.
+- **Regla:** la descripción de algo que conviene avisar. Usan el formato abierto Sigma. Cómo escribir las tuyas: [REGLAS.md](REGLAS.md).
+- **Falso positivo:** un aviso sobre algo que era normal.
+- **Puerto:** el número de la «puerta» que usa una conexión. 443 es la web segura; 22, SSH; 3389, Escritorio remoto.
+- **Proceso padre:** el programa que abrió a otro. Que Word abra PowerShell es raro; que lo abra el Explorador, no.
+- **Huella (SHA-256):** un número que identifica un archivo exacto. Si cambia una letra, cambia la huella.
+- **Consola inversa:** un programa que se conecta hacia afuera para que otra persona dé órdenes en tu equipo.
+- **Persistencia:** lo que hace un programa para volver a arrancar solo.
+- **Indicador (IoC):** una dirección o un dominio que ya se vio en ataques.
+- **MITRE ATT&CK:** el catálogo público de técnicas de ataque. Cada regla indica a cuál corresponde.

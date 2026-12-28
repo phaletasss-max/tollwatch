@@ -12,6 +12,8 @@ Toma ideas de Wazuh (niveles 0–15, vigilancia de archivos), Security Onion (al
 su proceso padre) y OpenSearch Security Analytics (reglas Sigma). No incluye código ni reglas de esos proyectos, y no los
 reemplaza: ellos centralizan muchos equipos; esto mira uno solo, sin servidores ni instalación.
 
+**¿Primera vez? Empezá por la [guía de uso](docs/USO.md):** pantallas, rutina diaria, qué hacer con cada alerta y problemas comunes.
+
 ## Inicio rápido
 
 | Sistema | Cómo |
@@ -45,6 +47,11 @@ Auto: conexión. Moto: petición web. Camión: programa, archivo o inicio de ses
 | Aparece un asaltante | Sospechoso | 7–11 |
 | Choca contra una barrera | Amenaza | 12–14 |
 | Explota una bomba | Crítico | 15 |
+
+A los choques y explosiones llega una patrulla. La barrera se levanta siempre, porque el SOC no bloquea.
+
+El paisaje también informa: el cielo sigue la hora real, el clima empeora si hubo alertas graves en los últimos 15 minutos y siguen abiertas, y el
+humo de la casa muestra la CPU en uso (negro si un programa consume fuera de lo habitual).
 
 Todo queda en el registro de abajo, y un clic muestra el detalle. El nivel lo define cada regla: si la desactivás, o marcás una alerta como falso
 positivo, ese tráfico vuelve a pasar normal. **Un choque significa detectado, no bloqueado. Y «pasó» no garantiza que sea seguro.**
@@ -92,7 +99,8 @@ huella del certificado. Abrí esa dirección desde un equipo de la misma red, co
 
 - El navegador avisa que no conoce el certificado porque lo crea tu propio equipo. Si la huella no coincide, no sigas.
 - `--red --nueva-clave` cambia la clave. Quien la tenga puede ver y modificar las alertas: no la uses en redes ajenas.
-- Hace falta `openssl`, o un certificado propio en `tls_cert` y `tls_key`. El firewall puede pedir permiso de administrador.
+- Hace falta `openssl`, o un certificado propio en `tls_cert` y `tls_key`.
+- Con el SOC en WSL, el firewall de Windows suele bloquear la entrada y abrirla requiere administrador: [cómo resolverlo](docs/USO.md#desde-el-celular).
 - Sin tocar el firewall, si ya entrás por SSH al equipo: `ssh -L 3054:127.0.0.1:3054 -L 8900:127.0.0.1:8900 usuario@equipo`.
 
 ## Qué vigila
@@ -110,8 +118,8 @@ Cada fuente se activa sola si existe y tu usuario puede leerla.
 | Suricata (`suricata_eve`) | si es legible | si es legible | si es legible |
 | HTTP/HTTPS con mitmproxy | opcional | opcional | opcional |
 
-**Qué se probó:** Windows 11 con Kali en WSL, con datos reales; Alpine con Python 3.9 y sin `ss` ni `bash`, en un contenedor. macOS y Windows sin WSL solo
-tienen pruebas automáticas del código. Android y BSD (con `lsof`) están contemplados, pero nadie los probó todavía.
+**Qué se probó:** Windows 11 con Kali en WSL, con datos reales; Windows 11 sin WSL, con Python 3.9 y 3.13; Alpine con Python 3.9 y sin `ss` ni `bash`, y
+Termux, ambos en contenedores. macOS, BSD (con `lsof`) y un teléfono Android real están contemplados, pero nadie los probó todavía.
 
 Android 10 y posteriores no dejan ver las conexiones de otras apps sin root: ahí el SOC vigila solo Termux. En iPhone, iPad, televisores o
 consolas no se puede ejecutar; en los que tienen navegador se puede abrir el panel de otro equipo.

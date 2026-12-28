@@ -18,12 +18,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from soc_l1 import scripts, tokens
+from soc_l1 import access, scripts, tokens
 from soc_l1.collectors.base import NO_PROC, Tracker
 from soc_l1.collectors.files import FileCollector
 from soc_l1.collectors.logs import AUTH_LINE, SuricataCollector, Tail, log_event
 from soc_l1.collectors.unix import LinuxCollector, LsofCollector, UnixCollector
-from soc_l1.collectors.windows import WindowsCollector
+from soc_l1.collectors.windows import AGENT, WindowsCollector, powershell
 from soc_l1.detector import Detector
 from soc_l1.mitre import TACTICS_OF, TECHNIQUES, pairs
 from soc_l1.net import Iocs, clean_ip, scope_of
@@ -660,6 +660,7 @@ def temp_dir():
         shutil.rmtree(d, ignore_errors=True)
 
 
+@unittest.skipUnless(access.find_openssl(), "sin openssl no hay certificado para --red")
 class ServerTest(unittest.TestCase):
     def test_arranca_responde_y_se_protege(self):
         socks = [socket.socket() for _ in range(3)]
@@ -729,6 +730,18 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(code, 0)
 
 
+@unittest.skipUnless(os.name == "nt", "agente de Windows")
+class AgentTest(unittest.TestCase):
+    def test_termina_si_el_soc_muere_de_golpe(self):
+        owner = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(6)"])
+        agent = subprocess.Popen([powershell(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(AGENT), "-Owner", str(owner.pid)], stdout=subprocess.DEVNULL)
+        try:
+            owner.wait()
+            self.assertEqual(agent.wait(60), 0)
+        finally:
+            agent.kill()
+
+
 class UsageTest(Base):
     MB = 1 << 20
 
@@ -754,6 +767,7 @@ class UsageTest(Base):
         self.assertFalse({a for a in self.alerts() if a.startswith("CON")})
         row = self.run_for(t, WINDOW + 60, cpu=2)
         self.assertEqual((row["state"], t.usage.odd()), ("anomalo", 1))
+        self.assertEqual(t.usage.load()["cpu"], 50)
         self.assertIn("CON-003", self.alerts())
         self.assertEqual(self.run_for(t, 3600, cpu=2)["state"], "anomalo")  # una hora de abuso no lo vuelve habitual
         again = Tracker(t.src, "linux", self.store, self.det)  # lo aprendido sobrevive a un reinicio

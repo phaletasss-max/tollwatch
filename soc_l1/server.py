@@ -232,7 +232,7 @@ class Soc:
             "status": {"sources": [{**c.status, "every": c.every} for c in list(self.collectors)],
                        "proxy": {"name": "Proxy", "ok": proxy_ok, "last": self.last_http, "port": self.cfg["proxy_port"], "off": not self.proxy,
                                  "msg": "activo" if proxy_ok else "detenido (ver proxy.log)" if self.proxy else "desactivado"},
-                       "iocs": len(self.iocs), "rules": len(self.rules.rules), "odd_usage": sum(t.usage.odd() for t in self.trackers), "sla": self.cfg["sla_minutes"]}}
+                       "iocs": len(self.iocs), "rules": len(self.rules.rules), "load": [x for t in self.trackers for x in [t.usage.load()] if x], "odd_usage": sum(t.usage.odd() for t in self.trackers), "sla": self.cfg["sla_minutes"]}}
 
 
 def make_handler(soc, access=None, port=None):
@@ -248,6 +248,12 @@ def make_handler(soc, access=None, port=None):
 
         def log_message(self, *args):
             pass
+
+        def handle(self):
+            try:
+                super().handle()
+            except ConnectionError:  # el navegador cerró la pestaña
+                pass
 
         def send(self, code, body, ctype="application/json", extra=()):
             data = body if isinstance(body, bytes) else body.encode("utf-8", "replace")
@@ -485,6 +491,8 @@ def main():
         threading.Thread(target=lan.serve_forever, daemon=True).start()
         print(f"Desde otros dispositivos: https://{lan_ip() if args.red == '0.0.0.0' else args.red}:{cfg['lan_port']}")
         print(f"  Clave: {access.key}")
+        if windows.in_wsl():
+            print("  Desde WSL, el firewall de Windows suele bloquear la entrada. Si no abre, ver «Desde el celular» en docs/USO.md")
         print(f"  El navegador va a avisar que no conoce el certificado. Su huella SHA-256 tiene que ser:\n  {access.fingerprint}")
     print("Ctrl+C para detener.", flush=True)
     if args.abrir:

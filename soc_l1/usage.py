@@ -195,6 +195,10 @@ class Usage:
             ev.update(CpuUsual=round(100 * g.usual_cpu / self.cpus, 1), MemoryUsualMB=round(g.usual_mem))
         return ev
 
+    def load(self):
+        with self.lock:
+            return {"src": self.tracker.src, "cpu": round(100 * sum(g.cpu for g in self.programs.values()) / self.cpus, 1)} if self.at else None
+
     def odd(self):
         with self.lock:
             return sum(bool(g.procs) and g.state(self.memory)[0] == "anomalo" for g in self.programs.values())
