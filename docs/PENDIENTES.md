@@ -9,7 +9,7 @@
 - Red neuronal: otra vista de lo mismo, con un botón para cambiar.
 - Responder: pausar, terminar y poner en cuarentena desde la ficha, solo sobre programas del usuario.
 - Respuesta automática con modo prueba (de fábrica) y real, reglas a elección y freno.
-- Menos falsas alarmas: fotos `.img`, peticiones al propio equipo, el puerto local 54321 y módulos que solo listan nombres de claves para excluirlos.
+- Menos falsas alarmas: fotos `.img`, peticiones al propio equipo, el puerto local 54321 y módulos que solo comparan nombres de claves (ahora nivel 4).
 - Corregido: en Windows sin WSL, si el SOC se cerraba de golpe, su agente de PowerShell seguía corriendo.
 
 ## Verificado el 28/12/2026

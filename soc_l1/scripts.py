@@ -89,7 +89,7 @@ class Code:
     """Un módulo ya analizado: llamadas con su nombre real, textos y asignaciones."""
 
     def __init__(self, tree, budget):
-        self.budget = budget
+        self.budget, self.tree = budget, tree
         self.alias, self.assigned, self.calls, self.texts, self.looped = {}, {}, [], [], set()
         docs = set()
         for n in ast.walk(tree):
@@ -107,7 +107,6 @@ class Code:
                 docs.add(id(n.value))
             elif isinstance(n, (ast.For, ast.While, ast.ListComp, ast.GeneratorExp, ast.SetComp, ast.DictComp)):
                 self.looped.update(id(x) for x in ast.walk(n) if isinstance(x, ast.Call))
-        self.sets = [n for n in ast.walk(tree) if isinstance(n, ast.Set) or (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("set", "frozenset"))]
         self.imports = {v.split(".")[0] for v in self.alias.values()}
         self.xor = [n for n in ast.walk(tree) if isinstance(n, (ast.BinOp, ast.AugAssign)) and isinstance(n.op, ast.BitXor)]
         for n in ast.walk(tree):
@@ -134,6 +133,22 @@ class Code:
                 attr = self.value(n.args[1])
                 return f"{self.name(n.args[0], depth - 1)}.{attr}" if isinstance(attr, str) else "?"
         return "?"
+
+    def compared(self):
+        """Textos de los conjuntos constantes cuyo nombre se usa únicamente a la derecha de «in» o «not in»."""
+        tests = {id(c) for n in ast.walk(self.tree) if isinstance(n, ast.Compare) for op, c in zip(n.ops, n.comparators) if isinstance(op, (ast.In, ast.NotIn))}
+        names = [n for n in ast.walk(self.tree) if isinstance(n, ast.Name)]
+        out = set()
+        for name, value in self.assigned.items():
+            if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id in ("set", "frozenset") and len(value.args) == 1 and not value.keywords:
+                value = value.args[0]
+            elif not isinstance(value, ast.Set):
+                continue
+            uses = [n for n in names if n.id == name]
+            if isinstance(value, (ast.Set, ast.Tuple, ast.List)) and all(isinstance(x, ast.Constant) for x in value.elts) \
+                    and sum(isinstance(n.ctx, ast.Store) for n in uses) == 1 and all(id(n) in tests for n in uses if isinstance(n.ctx, ast.Load)):
+                out.update(id(x) for x in value.elts)
+        return out
 
     def spend(self):
         """False si se agotó el presupuesto: se deja de seguir variables, pero lo ya encontrado y lo barato se conservan."""
@@ -266,11 +281,12 @@ def _analyze(source, label, layer, budget):
     if get and run and method("chmod"):
         add("descarga_y_ejecuta", get)
 
-    # Un módulo que solo tiene esos nombres en un conjunto suele ser para excluirlos, como hacen las herramientas de seguridad
-    listed = {id(x) for s in code.sets for x in ast.walk(s)} if label else set()
-    secret = next((n for t, n in code.texts if SECRETS.search(t) and id(n) not in listed), None)
+    secret = texts(SECRETS)
     if secret:
-        add("robo_y_envio" if send else "lee_credenciales", secret)
+        # Nombres sueltos que solo se comparan suelen ser una lista para excluirlos. Avisa igual, pero más bajo
+        listed = set() if send or layer else code.compared()
+        used = next((n for t, n in code.texts if SECRETS.search(t) and id(n) not in listed), None)
+        add("robo_y_envio" if send else "lee_credenciales" if used else "nombra_claves", used or secret)
 
     walk = named({"os.walk", "os.scandir", "os.listdir", "glob.glob", "glob.iglob"}) or method("rglob", "iterdir")
     cipher = method("encrypt", "encryptor", "encrypt_and_digest") or (code.xor[0] if code.xor else None)

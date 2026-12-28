@@ -3,7 +3,7 @@
 const INDICATORS = {
   consola_inversa: 'Abre una consola controlada desde la red', ordenes_remotas: 'Ejecuta órdenes que recibe por la red', codigo_oculto: 'Decodifica y ejecuta código oculto',
   descarga_y_ejecuta: 'Descarga código y lo ejecuta', robo_y_envio: 'Nombra archivos con claves y envía datos', lee_credenciales: 'Nombra archivos con claves o contraseñas',
-  cifrado_masivo: 'Cifra archivos en masa', registra_teclas: 'Registra las teclas', espia_pantalla: 'Captura pantalla o cámara y envía datos', persistencia: 'Se instala en el arranque automático',
+  nombra_claves: 'Compara nombres de archivos con claves', cifrado_masivo: 'Cifra archivos en masa', registra_teclas: 'Registra las teclas', espia_pantalla: 'Captura pantalla o cámara y envía datos', persistencia: 'Se instala en el arranque automático',
   inyecta_memoria: 'Carga código en memoria', escanea_red: 'Escanea puertos o equipos', fuerza_bruta: 'Prueba accesos en serie', borrado_masivo: 'Borra carpetas completas',
   sin_revisar: 'No se pudo revisar por completo', ya_no_existe: 'El archivo desapareció antes de poder leerlo', evita_analisis: 'Comprueba si lo están analizando', canal_encubierto: 'Usa un canal habitual para sacar datos',
 };

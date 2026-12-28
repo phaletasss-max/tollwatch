@@ -63,6 +63,17 @@ falsepositives: [Herramientas de administración]
 tags: [attack.credential-access, attack.t1552.001]
 soc: {key: PY-006, level: 9, group: [Script], title: "{ScriptName} accede a archivos de credenciales"}
 ---
+title: Python nombra archivos de credenciales sin usarlos
+id: 7e0c2f0a-6f0b-4d0e-9c55-2a7d1b9e4f36
+description: Los nombres están en una lista que el código solo compara, como hacen las herramientas que los excluyen. Conviene mirarlo si no conocés el script.
+logsource: {category: script_execution}
+detection:
+  sel: {Indicators|contains: nombra_claves}
+  condition: sel
+falsepositives: [Herramientas de seguridad, copias de seguridad]
+tags: [attack.credential-access, attack.t1552.001]
+soc: {key: PY-022, level: 4, group: [Script], title: "{ScriptName} nombra archivos de credenciales"}
+---
 title: Python cifra archivos en masa
 id: efb8052d-f1a2-5345-a2fd-871bae2f1ac3
 description: Recorre carpetas, cifra, escribe y renombra o borra el original. Es el patrón de un secuestro de archivos (ransomware).

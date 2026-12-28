@@ -163,7 +163,7 @@ consolas no se puede ejecutar; en los que tienen navegador se puede abrir el pan
 
 ## Reglas
 
-Trae 173 reglas propias en `soc_l1/rules/`. En la pestaña **Reglas** se consultan y se desactivan. Para agregar las tuyas, o reglas
+Trae 174 reglas propias en `soc_l1/rules/`. En la pestaña **Reglas** se consultan y se desactivan. Para agregar las tuyas, o reglas
 de la comunidad Sigma, copiá los `.yml` en la carpeta `rules` de los datos. Formato y ejemplos: [docs/REGLAS.md](docs/REGLAS.md).
 
 ## Rutina de nivel 1

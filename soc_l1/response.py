@@ -29,7 +29,10 @@ BRAKE, BRAKE_SECONDS = 5, 600  # si el modo automático corta tanto en tan poco,
 CRITICAL = {"explorer.exe", "sihost.exe", "dwm.exe", "csrss.exe", "winlogon.exe", "wininit.exe", "services.exe", "lsass.exe", "svchost.exe", "taskhostw.exe", "ctfmon.exe", "fontdrvhost.exe",
             "runtimebroker.exe", "shellexperiencehost.exe", "startmenuexperiencehost.exe", "applicationframehost.exe", "wsl.exe", "wslhost.exe", "wslrelay.exe", "wslservice.exe", "vmmemwsl",
             "systemd", "init", "launchd", "dbus-daemon", "dbus-broker", "xorg", "xwayland", "xtigervnc", "gnome-shell", "plasmashell", "kwin_wayland", "loginwindow", "windowserver", "finder"}
-SYSTEM = re.compile(r"^(/usr/|/s?bin/|/lib|/etc/|/boot/|/init$|/system/|/library/|(/mnt/[a-z]|[a-z]:)/(windows|program files( \(x86\))?)/)", re.I)
+SYSTEM = re.compile(r"^(/usr/|/s?bin/|/lib(32|64|x32)?/|/etc/|/boot/|/init$|/system/|/library/)", re.I)
+WINDOWS = re.compile(r"^(?:/mnt/([a-z])|([a-z]):)/(windows|program files(?: \(x86\))?)/(.*)$", re.I)
+# Dentro de Windows, pero cualquier usuario puede escribir ahí
+OPEN_TO_ALL = re.compile(r"^(temp|tasks|tracing|debug|registration/crmlog|servicing/(packages|sessions)|(system32|syswow64)/(tasks|com/dmp|fxstmp|spool/(drivers/color|printers|servers)|microsoft/crypto/rsa/machinekeys))/", re.I)
 
 
 class Refused(Exception):
@@ -41,7 +44,15 @@ def slashes(path):
 
 
 def in_system(path):
-    return bool(SYSTEM.match(slashes(path)))
+    """En una carpeta del sistema donde este usuario no puede escribir."""
+    path = slashes(path)
+    m = WINDOWS.match(path)
+    if m:  # solo la unidad donde está Windows: en las demás cualquiera puede crear una carpeta con ese nombre
+        drive = re.match(r"^(?:/mnt/([a-z])|([a-z]):)/", slashes(powershell()), re.I)
+        return (m[1] or m[2]).lower() == ((drive[1] or drive[2]).lower() if drive else "c") and not (m[3].lower() == "windows" and OPEN_TO_ALL.match(m[4]))
+    if not SYSTEM.match(path):
+        return False
+    return os.name == "nt" or os.geteuid() == 0 or not os.access(os.path.dirname(path), os.W_OK)  # /usr/local suele ser del usuario en macOS
 
 
 def start_of(p):
@@ -230,11 +241,13 @@ class Responder:
     @staticmethod
     def _windows(c, action, targets):
         native = os.name == "nt"
-        mark = secrets.token_hex(8)
-        c.own_marks.add(mark)  # el recolector reconoce así a este PowerShell y no lo toma por sospechoso
         script = str(SCRIPT) if native else subprocess.check_output(["wslpath", "-w", str(SCRIPT)], text=True).strip()
-        r = subprocess.run([powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Action", action,
-                            "-Targets", ",".join(f"{pid}:{start_of(p)}" for pid, p in targets), "-Mark", mark],
+        args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Action", action,
+                "-Targets", ",".join(f"{pid}:{start_of(p)}" for pid, p in targets), "-Mark", secrets.token_hex(8)]
+        # El recolector no toma por sospechosa esta orden exacta, una sola vez. Copiarla solo repetiría lo mismo
+        c.helpers = {k: t for k, t in c.helpers.items() if t > time.time()}
+        c.helpers[" ".join(" ".join(args).split())] = time.time() + 30
+        r = subprocess.run([powershell(), *args],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
                            cwd=None if native else "/mnt/c", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         said = dict(re.findall(r"^(\d+) (.+?)\s*$", r.stdout, re.M))

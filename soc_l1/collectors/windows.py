@@ -63,8 +63,8 @@ class WindowsCollector(Collector):
     def __init__(self, tracker, cfg, store, on_ready):
         super().__init__("Windows", 5)
         self.tracker, self.cfg, self.store, self.on_ready = tracker, cfg, store, on_ready
-        self.procs, self.proxy_clients, self.child = {}, {}, None
-        self.own_marks = set()  # contraseñas de un solo uso de los PowerShell que lanza la respuesta
+        self.procs, self.proxy_clients, self.child, self.agent = {}, {}, None, 0
+        self.helpers = {}  # orden exacta de cada PowerShell que lanza la respuesta -> hasta cuándo se lo espera
 
     def tick(self):
         script = str(AGENT) if os.name == "nt" else subprocess.check_output(["wslpath", "-w", str(AGENT)], text=True).strip()
@@ -87,6 +87,7 @@ class WindowsCollector(Collector):
         getattr(self, "on_" + ev["t"])(ev)
 
     def on_hello(self, ev):
+        self.agent = ev["pid"]
         self.tracker.own_pids = {ev["pid"]}
         self.status.update(ok=False, msg="cargando")
         self.on_ready(ev["profile"], ev["appdata"], ev["programdata"], ev["documents"])
@@ -99,11 +100,14 @@ class WindowsCollector(Collector):
         p["owner"] = "usuario" if ev["mine"] else "sistema"
         p.update(start=ev.get("start", ""), ppid=ev["ppid"], parent_id=(self.procs.get(ev["ppid"]) or {}).get("id"), local=seen_from_here)
         self.procs[ev["pid"]] = p
+        if ev["pid"] != self.agent:
+            self.tracker.own_pids.discard(ev["pid"])  # es un proceso nuevo: si el número era nuestro, se reutilizó
         if ev["ppid"] in self.tracker.own_pids and p["name"].lower() in ("conhost.exe", "csc.exe", "cvtres.exe"):  # consola y compilador del agente
             self.tracker.own_pids.add(ev["pid"])
-        if self.own_marks and p["cmd"].rsplit(" ", 1)[-1] in self.own_marks:
-            self.own_marks.discard(p["cmd"].rsplit(" ", 1)[-1])
-            self.tracker.own_pids.add(ev["pid"])
+        if self.helpers and p["path"].lower().endswith("\\system32\\windowspowershell\\v1.0\\powershell.exe"):
+            until = self.helpers.pop(" ".join(p["cmd"].replace('"', "").split()).partition(" ")[2], 0)
+            if until > time.time():
+                self.tracker.own_pids.add(ev["pid"])
         self.tracker.process(p, ev["pid"], replay=ev["boot"])
 
     def on_sig(self, ev):

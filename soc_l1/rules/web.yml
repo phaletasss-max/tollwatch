@@ -27,9 +27,10 @@ logsource: {category: proxy}
 detection:
   ok: {sc-status: 200, cs-uri-scheme: https}
   type: {Flags|contains: ejecutable}
-  ext: {cs-uri-path|re|i: '\.(exe|dll|msi|scr|hta|ps1|bat|vbs|iso|img|lnk|jar|dmg|pkg)$'}
-  picture: {sc-content-type|startswith: image/}  # .img también es la extensión de muchas fotos
-  condition: ok and (type or (ext and not picture))
+  ext: {cs-uri-path|re|i: '\.(exe|dll|msi|scr|hta|ps1|bat|vbs|iso|lnk|jar|dmg|pkg)$'}
+  img: {cs-uri-path|re|i: '\.img$'}  # imagen de disco, pero también la extensión de muchas fotos
+  picture: {sc-content-type|startswith: image/}  # lo declara el servidor: solo decide en el caso ambiguo
+  condition: ok and (type or ext or (img and not picture))
 falsepositives: [Instaladores y actualizaciones]
 tags: [attack.command-and-control, attack.t1105]
 soc: {key: WEB-003, level: 7, group: [cs-host, cs-uri-path], title: "Ejecutable descargado desde {cs-host}"}
@@ -49,7 +50,7 @@ id: 2ca0b712-b019-5380-ba51-1be54590313f
 logsource: {category: proxy}
 detection:
   ua: {c-useragent|contains: [PowerShell/, python-requests, Python-urllib, curl/, Wget/, Go-http-client, certutil, CertUtil, 'Microsoft BITS']}
-  here: {cs-host: ['127.0.0.1', localhost, '::1', '[::1]']}
+  here: {DestinationIp: ['127.0.0.1', '::1']}  # la dirección real; el nombre lo elige quien hace la petición
   condition: ua and not here
 falsepositives: [Herramientas de desarrollo y actualizadores]
 tags: [attack.command-and-control, attack.t1071.001]

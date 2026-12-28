@@ -473,17 +473,23 @@ class NoiseTest(Base):
         web = lambda **ev: self.fired("proxy", "", **{"sc-status": 200, "cs-uri-scheme": "https", "cs-host": "x.example", "Flags": "", **ev})
         self.assertNotIn("WEB-003", web(**{"cs-uri-path": "/foto.img", "sc-content-type": "image/jpeg"}))
         self.assertIn("WEB-003", web(**{"cs-uri-path": "/disco.img", "sc-content-type": "application/octet-stream"}))
+        self.assertIn("WEB-003", web(**{"cs-uri-path": "/a.exe", "sc-content-type": "image/png"}))  # el servidor puede mentir
         self.assertIn("WEB-003", web(**{"cs-uri-path": "/foto.jpg", "sc-content-type": "image/jpeg", "Flags": "ejecutable"}))
-        self.assertEqual([("WEB-005" in web(**{"cs-host": h, "c-useragent": "curl/8"})) for h in ("127.0.0.1", "x.example")], [False, True])
+        self.assertEqual([("WEB-005" in web(**{"cs-host": h, "DestinationIp": ip, "c-useragent": "curl/8"})) for h, ip in (("x.test", "127.0.0.1"), ("x.example", "9.9.9.9"), ("localhost", "9.9.9.9"))], [False, True, True])
 
     def test_puerto_de_desarrollo(self):
         listen = lambda port, scope: "RED-041" in self.fired("listening_port", Protocol="tcp", Owner="usuario", ProcessName="node.exe", LocalPort=port, Scope=scope)
         self.assertEqual([listen(54321, "local"), listen(54321, "red"), listen(4444, "local")], [False, True, True])
 
     def test_lista_de_exclusion_en_un_modulo(self):
-        listed, reads = "SKIP = frozenset(('id_rsa', '.netrc'))", "print(open('/home/a/.ssh/id_rsa').read())"
-        ids = lambda code, label: {f["id"] for f in scripts.analyze(code, label)["findings"]}
-        self.assertEqual((ids(listed, "m.py"), ids(listed, ""), ids(listed + "\n" + reads, "m.py")), (set(), {"lee_credenciales"}, {"lee_credenciales"}))
+        ids = lambda code: {f["id"] for f in scripts.analyze(code, "m.py")["findings"]}
+        listed = "SKIP = frozenset(('id_rsa', '.netrc'))\nok = lambda n: n not in SKIP\n"
+        self.assertEqual(ids(listed), {"nombra_claves"})
+        self.assertIn("PY-022", self.fired("script_execution", "", Indicators="nombra_claves"))
+        for more in ("print(open('/home/a/.ssh/id_rsa').read())", "for n in SKIP: print(open(n).read())", "SKIP = other", "x = {open('.netrc').read()}"):
+            with self.subTest(more):
+                self.assertIn("lee_credenciales", ids(listed + more))
+        self.assertIn("robo_y_envio", ids(listed + "import requests\nrequests.post('http://x.example', data=b'')"))
 
 
 class PolicyTest(Base):
@@ -643,6 +649,13 @@ class CollectorTest(Base):
         c.handle({**base, "pid": 60, "name": "mimikatz.exe", "path": r"C:\x\mimikatz.exe", "cmd": "mimikatz"})
         c.handle({"t": "snap", "tcp": ["0.0.0.0|4444|0.0.0.0|0|2|60", "127.0.0.1|5555|127.0.0.1|8890|5|60"], "udp": ["0.0.0.0|53|60"], "pids": [60]})
         self.assertEqual({k: v["name"] for k, v in c.proxy_clients.items()}, {5555: "mimikatz.exe"})
+        # El ayudante de la respuesta queda exento una vez, y solo con su orden exacta; un número reutilizado deja de ser nuestro
+        shell, order = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", r"-File D:\a b\windows_respond.ps1 -Mark ab"
+        c.helpers = {order: time.time() + 30}
+        helper = {**base, "name": "powershell.exe", "path": shell, "cmd": f'"{shell}" -File "D:\\a b\\windows_respond.ps1" -Mark ab'}
+        for pid, change, own in ((70, {"cmd": "powershell -enc AAAA ab"}, False), (71, {"path": r"C:\x\powershell.exe"}, False), (72, {}, True), (73, {}, False), (72, {"cmd": "otro"}, False), (50, {"cmd": "agente"}, True)):
+            c.on_proc({**helper, "pid": pid, "mine": False, **change})
+            self.assertEqual(pid in t.own_pids, own, (pid, change))
         log = {"t": "log", "channel": "Microsoft-Windows-Windows Defender/Operational", "id": 5001, "rec": 10, "pid": 1, "provider": "x", "ts": time.time(), "fields": {}}
         c.handle(log)
         c.handle(log)  # reenvío tras reiniciar: no se cuenta de nuevo
@@ -910,7 +923,8 @@ class ProtectedTest(Base):
             names((9, 1, r"C:\x\powershell.exe"))
         self.assertEqual(names((5, 1, r"C:\Users\x\explorer.exe")), ["explorer.exe"])  # se hace pasar por el del sistema
         self.assertEqual(names((5, 1, r"C:\x\a.exe"), (6, 5, r"C:\x\b.exe"), (7, 5, r"C:\Windows\System32\svchost.exe"), (9, 5, r"C:\x\c.exe"), (8, 1, r"C:\x\d.exe")), ["a.exe", "b.exe"])
-        self.assertEqual([in_system(x) for x in (r"C:\Windows\a", "/mnt/c/Program Files (x86)/a", "/usr/bin/a", "/home/a/usr/bin/a", r"D:\juegos\a", "/mnt/d/a")], [True] * 3 + [False] * 3)
+        self.assertEqual([in_system(x) for x in (r"C:\Windows\a", "/mnt/c/Program Files (x86)/a", "/usr/bin/a", "/home/a/usr/bin/a", r"D:\juegos\a", "/mnt/d/a", r"Z:\Windows\explorer.exe", r"C:\Windows\Temp\svchost.exe",
+                                                         r"C:\Windows\System32\spool\drivers\color\a.exe")], [True] * 3 + [False] * 6)
 
 
 @unittest.skipUnless(os.name == "nt", "agente de Windows")
@@ -922,7 +936,7 @@ class WindowsResponseTest(unittest.TestCase):
             child = subprocess.Popen([sys.executable, "-c", code, str(log)])
             try:
                 start = subprocess.check_output([powershell(), "-NoProfile", "-Command", f"(Get-Process -Id {child.pid}).StartTime.ToFileTimeUtc()"], text=True).strip()
-                c = types.SimpleNamespace(own_marks=set())
+                c = types.SimpleNamespace(helpers={})
                 run = lambda action, when=start: Responder._windows(c, action, [(child.pid, {"start": when})])[child.pid]
 
                 def beats():
