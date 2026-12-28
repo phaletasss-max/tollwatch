@@ -16,11 +16,12 @@
 | Termux, en un contenedor con Python 3.14 | Arranca, vigila y mide consumo. `--red` necesita `pkg install openssl-tool` |
 | `--red`, con Chrome en modo teléfono | Rechaza sin clave o con una incorrecta. Con la correcta, todas las pantallas entran en el ancho |
 | Inspección HTTPS, con un perfil de Chrome aparte | Se ve la petición con su proceso y certificado. El token de prueba quedó oculto |
+| `HTTPS-activar.cmd` real, con la confirmación de Windows | Certificado instalado, proxy configurado y peticiones del navegador en el panel |
 | Activar y desactivar HTTPS | La lógica, en una copia aislada del registro y del almacén: restaura lo que había |
 
 ## Falta probar
 
-- [ ] `HTTPS-activar.cmd` real: Windows pide confirmar el certificado y eso lo tiene que hacer una persona. Después, `HTTPS-desactivar.cmd`.
+- [ ] `HTTPS-desactivar.cmd` real, sobre la activación que ya se hizo.
 - [ ] El panel desde un celular real. Con WSL hay que abrir antes el firewall de Hyper-V, que requiere administrador ([cómo](USO.md#desde-el-celular)).
 - [ ] Las reglas de consumo con varios días de uso real. Con una hora y media, 153 de 165 programas ya tenían su valor habitual y solo avisó
   `CON-006`, por un navegador que subió de 3,5 a 5,7 GB.
