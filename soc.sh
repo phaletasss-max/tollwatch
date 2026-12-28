@@ -2,6 +2,8 @@
 # Linux, macOS, BSD, Android (Termux) y WSL. Uso: ./soc.sh [--red | --sin-proxy | --update-iocs | --check-rules | test]
 cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" || exit 1
 export PYTHONDONTWRITEBYTECODE=1
+# Con HTTPS-activar.cmd, WSL hereda el proxy del SOC: sus propias descargas no tienen que pasar por ahí.
+case "$WSL_PAC_URL" in http://127.0.0.1:*/proxy.pac) unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ;; esac
 py=python3
 [ -x .venv/bin/python ] && py=.venv/bin/python
 if ! "$py" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then

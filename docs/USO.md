@@ -57,6 +57,10 @@ Tu equipo es la casa de la izquierda; la red e Internet, la ciudad de la derecha
 
 El color indica con quién habla: azul para Internet, violeta para tu red local y gris para el propio equipo. Un programa usa siempre el mismo modelo.
 
+**El equipaje del techo es lo que consume ese programa ahora:** una valija con la RAM y otra con la CPU, como porcentaje de todo el equipo.
+Crecen con el consumo y son rojas si está fuera de lo habitual. Suma todos los procesos del programa, no solo esa conexión.
+Va sin equipaje lo que ya terminó o no se sabe de qué programa es.
+
 | En el control | Resultado | Qué hacer |
 |---|---|---|
 | Sigue con un tilde | Pasó sin alertas | Nada |
@@ -218,6 +222,7 @@ descifrar tu propio tráfico. Usalo solo si lo necesitás.
 3. Cerrá y volvé a abrir el navegador. Las páginas aparecen en la pestaña HTTP y como motos en la carretera.
 4. **Al terminar, ejecutá `HTTPS-desactivar.cmd`.** Restaura la configuración que tenías y quita el certificado.
 
+Mientras esté activo, los programas de WSL pueden fallar con errores de certificado ([por qué](#problemas-comunes)).
 Firefox usa su propia lista de certificados y puede rechazarlo. Si un sitio deja de funcionar, agregalo a `tls_passthrough`.
 
 ## Que arranque con Windows
@@ -240,6 +245,7 @@ Abre también el navegador. Para que deje de arrancar, borrá ese acceso directo
 | «Aprendiendo» no termina | Cuenta una hora de uso de cada programa, no de reloj |
 | No hay motos | Hace falta el proxy: ver [Ver el tráfico HTTPS](#ver-el-tráfico-https) |
 | La ficha dice que no hay datos del proceso | El programa terminó antes de poder leerlo, o es de otro usuario |
+| En WSL, `curl`, `git` o `pip` dicen que el certificado no es válido | La inspección HTTPS está activa y WSL hereda el proxy de Windows, pero no el certificado. Ejecutá `HTTPS-desactivar.cmd` y abrí una terminal nueva. Para una sola terminal: `unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY` |
 | Pide `openssl` | Solo hace falta para `--red`. En Windows alcanza con Git para Windows o WSL |
 | Quiero empezar de cero | Cerrá el SOC y borrá la carpeta de datos: `~/.local/share/soc-l1`, o `%LOCALAPPDATA%\soc-l1` en Windows sin WSL. Se pierden alertas, permisos y lo aprendido |
 

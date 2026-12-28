@@ -43,6 +43,23 @@ function resultOf(m) {
   return !a || a.status === 'falso_positivo' ? 'pasa' : a.sev;
 }
 
+/** Consumo actual del programa que maneja el vehículo, o undefined si ya terminó o no se sabe cuál es. */
+let usage = new Map(), sources = [];
+function usageOf(m) {
+  if (m.sample) return { cpu: 3.2, mem: 420, odd: false };
+  if (m.kind === 'camion' && m.image === undefined) {
+    const ev = JSON.parse(m.row.evidence || '{}');
+    m.image = ev.ProcessName || String(ev.Image || '').split(/[\\/]/).pop();
+  }
+  const name = m.kind === 'auto' ? m.row.proc : m.kind === 'moto' ? m.row.proc : m.image;
+  if (!name) return;
+  if (m.kind !== 'moto') return usage.get(m.src + '|' + name);
+  return sources.map(s => usage.get(s + '|' + name)).find(Boolean);  // el proxy no dice de qué sistema vino
+}
+const es = (n, d) => n.toLocaleString('es', { maximumFractionDigits: d });
+const cpuText = u => (u.cpu > 0 && u.cpu < .1 ? '<0,1' : es(u.cpu, u.cpu < 10 ? 1 : 0)) + ' %';
+const memText = u => u.mem >= 1000 ? es(u.mem / 1024, 1) + ' GB' : es(u.mem, 0) + ' MB';
+
 /** Convierte una fila de la API en un movimiento: qué es, con quién habla y hacia dónde va. */
 const MOVE = {
   flows: f => ({ key: 'f' + f.id, kind: 'auto', t: f.start, dir: f.dir, net: f.scope, who: f.proc || (f.owner === 'desconocido' ? '(ya cerrado)' : '(sistema)'),
@@ -106,13 +123,15 @@ function renderSide() {
     el('ul', { class: 'guide' }, ...KINDS.map(k => el('li', {}, el('span', { class: 'res' }, icon(k), RESULT[k].what), el('small', {}, `${RESULT[k].name}. ${RESULT[k].why}`),
       el('button', { class: 'mini', onclick: () => sample(k), 'aria-label': 'Ver ejemplo: ' + RESULT[k].what }, 'Ver ejemplo')))),
     el('p', {}, 'Auto: conexión. Moto: petición web. Camión: algo que pasó dentro del equipo, como un programa, un archivo o un inicio de sesión.'),
+    el('p', {}, 'Equipaje: la RAM y la CPU que usa ahora el programa. Las valijas crecen con el consumo y son rojas si está fuera de lo habitual. Va sin equipaje lo que ya terminó o no se sabe de qué programa es.'),
     el('h3', {}, 'El paisaje'),
     el('p', {}, 'Nubes, lluvia o tormenta: en los últimos 15 minutos hubo una alerta media, alta o crítica que sigue abierta. El humo de la casa crece con la CPU, y es negro si un programa consume fuera de lo habitual. La patrulla llega a lo que conviene revisar pronto.'),
     el('p', { class: 'dim' }, 'El SOC observa, no bloquea: un choque significa que lo detectó, no que lo frenó. Y «pasó» quiere decir que ninguna regla lo marcó, no que sea seguro.'));
   const r = resultOf(m), a = alertOf(m), f = m.kind === 'auto' && !m.sample ? m.row : {}, file = el('div', {}, m.sample ? '' : el('p', { class: 'dim' }, 'Buscando de dónde vino…'));
   if (!m.sample) fillFile(m, file);
+  const load = usageOf(m);
   const pairs = [['Tipo', KIND[m.kind]], ['Sentido', wayText(m)], ['Con quién', peerText(m)], ['IP', f.raddr],
-    ['Red', { publica: 'Internet', lan: 'Red local' }[m.net]], ['Equipo', m.src], ['Firma', f.signer], ['Ruta', f.path], ['Comando', f.cmd], ['Hora', clock(m.t)]].filter(p => p[1] && !(m.kind === 'auto' && !m.sample && ['Ruta', 'Comando', 'Firma', 'IP', 'Red'].includes(p[0])));
+    ['Red', { publica: 'Internet', lan: 'Red local' }[m.net]], ['Equipo', m.src], ['Consumo', load && `CPU ${cpuText(load)} · RAM ${memText(load)}${load.odd ? ', fuera de lo habitual' : ''}`], ['Firma', f.signer], ['Ruta', f.path], ['Comando', f.cmd], ['Hora', clock(m.t)]].filter(p => p[1] && !(m.kind === 'auto' && !m.sample && ['Ruta', 'Comando', 'Firma', 'IP', 'Red'].includes(p[0])));
   $('side').replaceChildren(...[el('button', { class: 'close', onclick: () => choose(null) }, 'Volver a la guía'),
     el('h2', {}, m.who), el('p', { class: 'res' }, icon(r), RESULT[r].name + (a ? ` (nivel ${a.level} de 15)` : '')),
     m.sample && el('p', {}, 'Esto es un ejemplo. No quedó en el registro.'),
@@ -533,6 +552,31 @@ function vehicle(c, color) {
   for (const x of truck ? [-28, -13, 26] : [-20, 20]) wheel(x, roll);
   if (!burnt) beam(front, -13);
 }
+const topOf = c => ({ camion: -41, moto: -19 }[c.m.kind] || c.body.roof);
+/** Equipaje: una valija con la RAM y otra con la CPU. Crecen con el consumo, y son rojas si el programa se sale de lo habitual. */
+function bags(c) {
+  const u = c.load;
+  if (!u || c.boom) return [];
+  const grow = (v, small, big) => Math.max(0, Math.min(1, Math.log(Math.max(v, small) / small) / Math.log(big / small)));
+  return [['RAM ' + memText(u), grow(u.mem, 50, 8000), '#8a5a33'], ['CPU ' + cpuText(u), grow(u.cpu, .5, 50), '#2f6f73']]
+    .map(([label, p, color]) => ({ label, w: 54 + p * 8, h: 12 + p * 4, color: u.odd ? '#b3362c' : color }));
+}
+const loadHeight = c => bags(c).reduce((sum, b) => sum + b.h + .8, 0) + (c.load && !c.boom ? 2 : 0);
+function luggage(c) {
+  const list = bags(c);
+  if (!list.length) return;
+  const x = { camion: -12, moto: -25 }[c.m.kind] ?? -4;
+  let y = topOf(c) - 1.5;
+  rect(x - 23, y, 46, 1.5, '#20272c'); for (const dx of [-17, 16]) rect(x + dx, y, 1.6, 3, '#20272c');  // portaequipaje
+  for (const b of list) {
+    box(x - b.w / 2, y - b.h, b.w, b.h, 2.4, b.color);
+    rect(x - b.w / 2 + 1.5, y - b.h + .8, b.w - 3, 1, 'rgba(255,255,255,.28)'); rect(x - b.w / 2 + 1, y - 1.6, b.w - 2, 1.4, 'rgba(0,0,0,.28)');
+    for (const s of [-1, 1]) rect(x + s * (b.w / 2 - 2.6) - .8, y - b.h, 1.6, b.h, 'rgba(0,0,0,.3)');  // correas
+    g.save(); g.translate(x, y - b.h / 2 + 3); g.scale(c.d, 1); text(b.label, 0, .4, 9.8, '#ffffff'); g.restore();
+    y -= b.h + .8;
+  }
+  g.strokeStyle = '#20272c'; g.lineWidth = 1.4; g.beginPath(); g.arc(x, y + 1, 4, Math.PI, 0); g.stroke();  // manija
+}
 function robber(x, running, t) {
   const ink = '#20262a', leg = running ? Math.sin(t * 16) * 6 : 3, sway = running || calm ? 0 : Math.sin(t * 3) * 1.2;
   g.beginPath(); g.ellipse(x, -21, 11, 24, 0, 0, 7); g.fillStyle = 'rgba(255,255,255,.16)'; g.fill();
@@ -569,7 +613,8 @@ function drawPatrol(c) {
 }
 function drawCar(c) {
   const k = S * (.9 + c.lane * .03), stopped = c.state !== 'go', crashed = c.result === 'alta' && (c.state === 'scene' || c.state === 'fade');
-  const alpha = Math.max(0, c.a), roof = { camion: -41, moto: -42 }[c.m.kind] || c.body.roof, color = mix(C[c.m.net] || C.lan, c.tone < 0 ? '#000000' : '#ffffff', Math.abs(c.tone) * 1.6);
+  c.load = usageOf(c.m) || c.load;  // si el programa ya terminó, queda lo último que se supo
+  const alpha = Math.max(0, c.a), roof = Math.min({ camion: -41, moto: -42 }[c.m.kind] || c.body.roof, topOf(c) - loadHeight(c)), color = mix(C[c.m.net] || C.lan, c.tone < 0 ? '#000000' : '#ffffff', Math.abs(c.tone) * 1.6);
   g.save();
   g.globalAlpha = alpha;
   g.translate(c.x, c.y); g.scale(k, k);
@@ -578,6 +623,7 @@ function drawCar(c) {
   if (crashed) for (let i = 0; i < 4; i++) rect(37, -26 + i * 7, 9, 7, i % 2 ? '#f4f4f0' : C.alta);  // la barrera
   g.rotate(stopped ? c.rot : 0);
   vehicle(c, color);
+  luggage(c);
   if (crashed) { poly('#14181b', 37, -22, 25, -18, 31, -13, 24, -8, 37, -4); stroke('#dfe6e9', 1.2, 4, -28, 8, -24, 6, -22, 12, -20); stroke('#20272c', 1.5, 20, -20, 26, -25, 32, -21); }
   g.restore();
   if (c.result === 'baja') { const w = calm ? 0 : Math.sin(c.t * 9) * 2; rect(-c.d * 14 - 1, roof - 20, 2, 22, C.steel); poly(C.baja, -c.d * 14, roof - 20, -c.d * 33, roof - 13 + w, -c.d * 14, roof - 6); }
@@ -599,7 +645,7 @@ function drawCar(c) {
   g.globalAlpha = alpha;
   box(c.x - w / 2, y - size + 1, w, size + 4, 3, C.night ? 'rgba(10,15,18,.78)' : 'rgba(255,255,255,.88)');
   text(name, c.x, y + 1, size, C.text);
-  if (c.m.sample && c.result) text('EJEMPLO', c.x, c.y - 66 * S, 11 * S, '#ffffff');
+  if (c.m.sample && c.result) text('EJEMPLO', c.x, c.y + (roof - 24) * k, 11 * S, '#ffffff');
   g.globalAlpha = 1;
 }
 function rain(now) {
@@ -667,7 +713,7 @@ function sample(result) {
 }
 function carAt(e) {
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  return cars.filter(c => Math.abs(c.x - x) < 44 * S && y < c.y + 16 && y > c.y - 50 * S).sort((a, b) => b.y - a.y)[0];
+  return cars.filter(c => Math.abs(c.x - x) < 44 * S && y < c.y + 16 && y > c.y - (Math.max(50, loadHeight(c) - topOf(c))) * S).sort((a, b) => b.y - a.y)[0];
 }
 cv.addEventListener('pointermove', e => {
   const c = carAt(e), t = $('tip');
@@ -675,9 +721,9 @@ cv.addEventListener('pointermove', e => {
   cv.classList.toggle('over', !!c);
   t.hidden = !c;
   if (!c) return;
-  t.replaceChildren(el('b', {}, c.m.who), el('div', {}, c.m.peer ? `${c.m.dir === 'in' ? 'desde' : 'hacia'} ${peerText(c.m)}` : c.m.src), el('div', {}, c.result ? RESULT[c.result].name : 'Todavía no pasó el control'));
+  t.replaceChildren(el('b', {}, c.m.who), el('div', {}, c.m.peer ? `${c.m.dir === 'in' ? 'desde' : 'hacia'} ${peerText(c.m)}` : c.m.src), c.load ? el('div', {}, `CPU ${cpuText(c.load)} · RAM ${memText(c.load)}`) : '', el('div', {}, c.result ? RESULT[c.result].name : 'Todavía no pasó el control'));
   t.style.left = Math.max(4, Math.min(W - t.offsetWidth - 6, c.x - t.offsetWidth / 2)) + 'px';
-  t.style.top = Math.max(4, c.y - 62 * S - t.offsetHeight) + 'px';
+  t.style.top = Math.max(4, c.y - (30 + loadHeight(c) - topOf(c)) * S - t.offsetHeight) + 'px';
 });
 cv.addEventListener('pointerleave', () => { $('tip').hidden = true; for (const c of cars) c.hover = false; });
 cv.addEventListener('click', e => { const c = carAt(e); if (c) choose(c.m); });
@@ -727,6 +773,8 @@ function weather(s) {
   const load = s.status.load || [];
   world.cpu = load.length ? Math.max(...load.map(x => x.cpu)) : null;  // Windows ya incluye lo que usa WSL
   world.odd = s.status.odd_usage;
+  usage = new Map(load.flatMap(x => x.programs.map(([name, cpu, mem, odd]) => [x.src + '|' + name, { cpu, mem, odd }])));
+  sources = load.map(x => x.src);
 }
 async function poll() {
   try {

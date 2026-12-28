@@ -94,7 +94,7 @@ time.sleep(3)
 
 
 def api(path):
-    with urllib.request.urlopen(SOC + path, timeout=10) as r:
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(SOC + path, timeout=10) as r:
         return json.load(r)
 
 

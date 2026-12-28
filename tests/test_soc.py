@@ -767,7 +767,8 @@ class UsageTest(Base):
         self.assertFalse({a for a in self.alerts() if a.startswith("CON")})
         row = self.run_for(t, WINDOW + 60, cpu=2)
         self.assertEqual((row["state"], t.usage.odd()), ("anomalo", 1))
-        self.assertEqual(t.usage.load()["cpu"], 50)
+        load = t.usage.load()
+        self.assertEqual((load["cpu"], load["programs"]), (50, [[row["name"], 50, round(row["mem"]), True]]))
         self.assertIn("CON-003", self.alerts())
         self.assertEqual(self.run_for(t, 3600, cpu=2)["state"], "anomalo")  # una hora de abuso no lo vuelve habitual
         again = Tracker(t.src, "linux", self.store, self.det)  # lo aprendido sobrevive a un reinicio

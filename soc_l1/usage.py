@@ -196,8 +196,19 @@ class Usage:
         return ev
 
     def load(self):
+        """Lo que muestra la carretera. programs: [nombre, % de CPU del equipo, MB, fuera de lo habitual]"""
         with self.lock:
-            return {"src": self.tracker.src, "cpu": round(100 * sum(g.cpu for g in self.programs.values()) / self.cpus, 1)} if self.at else None
+            if not self.at:
+                return None
+            pct, names = 100 / self.cpus, {}
+            for g in self.programs.values():
+                if g.procs:
+                    x = names.setdefault(g.name, [0, 0, False])
+                    x[0] += g.cpu * pct
+                    x[1] += g.mem
+                    x[2] |= g.state(self.memory)[0] == "anomalo"
+            return safe({"src": self.tracker.src, "cpu": round(sum(x[0] for x in names.values()), 1),
+                         "programs": [[n, round(c, 1), round(m), odd] for n, (c, m, odd) in names.items()]})
 
     def odd(self):
         with self.lock:

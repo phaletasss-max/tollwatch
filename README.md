@@ -48,6 +48,8 @@ Auto: conexión. Moto: petición web. Camión: programa, archivo o inicio de ses
 | Choca contra una barrera | Amenaza | 12–14 |
 | Explota una bomba | Crítico | 15 |
 
+En el techo cada uno lleva como equipaje la RAM y la CPU que usa ese programa; las valijas son rojas si se sale de lo habitual.
+
 A los choques y explosiones llega una patrulla. La barrera se levanta siempre, porque el SOC no bloquea.
 
 El paisaje también informa: el cielo sigue la hora real, el clima empeora si hubo alertas graves en los últimos 15 minutos y siguen abiertas, y el
