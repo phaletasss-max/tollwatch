@@ -12,6 +12,7 @@ FLOW_COLS = ("src proto dir laddr lport raddr rport scope host ptr pid proc path
 HTTP_COLS = ("ts method scheme host port path status ctype size ms ip proc req_headers "
              "resp_headers flags tokens tls proc_id").split()
 PROC_COLS = "src pid ppid parent_id ts name path cmd parent owner user cwd tty origin tokens script signer".split()
+ACTION_COLS = "ts action mode src proc_id pid name detail alert_id rule ok path vault sha256 perms restored".split()
 STATUSES = ("nueva", "en_curso", "escalada", "falso_positivo", "cerrada")
 REOPEN_AFTER = 3600
 RANGES = {"1h": (60, 60), "24h": (1800, 48), "7d": (14400, 42)}  # paso en segundos, cantidad de tramos
@@ -48,6 +49,7 @@ class Store:
                 for col in cols:
                     if col.split()[0] not in have:  # base creada por una versión anterior
                         self.db.execute(f"ALTER TABLE {t} ADD COLUMN {col}")
+            self.db.execute(f"CREATE TABLE IF NOT EXISTS actions(id INTEGER PRIMARY KEY, {','.join(ACTION_COLS)})")
             self.db.execute("CREATE TABLE IF NOT EXISTS settings(k PRIMARY KEY, v)")
             self.db.execute("CREATE TABLE IF NOT EXISTS baseline(grp, k, v, PRIMARY KEY(grp, k))")
             self.db.execute("CREATE TABLE IF NOT EXISTS usage(src, program, samples, ts, PRIMARY KEY(src, program))")
@@ -82,6 +84,23 @@ class Store:
         with self.lock, self.db:
             return self.db.execute(f"INSERT INTO procs({','.join(PROC_COLS)}) VALUES({','.join('?' * len(PROC_COLS))})",
                                    [safe(row.get(c)) for c in PROC_COLS]).lastrowid
+
+    def add_action(self, row, text):
+        """Lo que hizo el SOC sobre un proceso o archivo. Si salió de una alerta, también queda en su historial."""
+        with self.lock, self.db:
+            rid = self.db.execute(f"INSERT INTO actions({','.join(ACTION_COLS)}) VALUES({','.join('?' * len(ACTION_COLS))})", [safe(row.get(c)) for c in ACTION_COLS]).lastrowid
+            if row.get("alert_id"):
+                self._log(row["alert_id"], safe(text))
+        return self.query("SELECT * FROM actions WHERE id=?", rid)[0]
+
+    def restored(self, rid):
+        with self.lock, self.db:
+            self.db.execute("UPDATE actions SET restored=? WHERE id=?", (time.time(), rid))
+        row = self.query("SELECT * FROM actions WHERE id=?", rid)[0]
+        if row["alert_id"]:
+            with self.lock, self.db:
+                self._log(row["alert_id"], f"Restaurado de la cuarentena: {row['path']}"[:300])
+        return row
 
     def query(self, sql, *args):
         with self.lock:
@@ -275,5 +294,6 @@ class Store:
             self.db.execute("DELETE FROM http WHERE ts<?", (limit,))
             self.db.execute("DELETE FROM events WHERE ts<?", (limit,))
             self.db.execute("DELETE FROM usage WHERE ts<?", (limit,))
+            self.db.execute("DELETE FROM actions WHERE ts<? AND NOT (action='cuarentena' AND restored IS NULL)", (limit,))
             self.db.execute("DELETE FROM procs WHERE ts<? AND id NOT IN (SELECT proc_id FROM flows WHERE proc_id IS NOT NULL"
                             " UNION SELECT proc_id FROM alerts WHERE proc_id IS NOT NULL)", (limit,))

@@ -6,7 +6,10 @@ import re
 
 KINDS, ACTIONS = ("puerto", "ip", "programa"), ("permitir", "avisar")
 DIRS = {"todas": None, "escucha": "listening_port", "entra": "false", "sale": "true"}
-EMPTY = {"levels": {}, "lists": [], "strict_ports": False, "sla_minutes": {}, "retention_days": None}
+AUTO_MODES = ("apagado", "prueba", "real")
+# Solo reglas que casi no se equivocan: miran lo que hace el código o el proceso, no palabras sueltas en un comando
+AUTO = {"mode": "prueba", "rules": ["PY-001", "PY-007", "PY-021"]}
+EMPTY = {"levels": {}, "lists": [], "strict_ports": False, "sla_minutes": {}, "retention_days": None, "auto": AUTO}
 PORT_FIELDS = {"LocalPort", "RemotePort"}
 ALWAYS = {"ioc_ip", "ioc_http", "politica"}  # una lista de amenazas pesa más que un permiso
 
@@ -53,7 +56,10 @@ def validate(d):
     days = d.get("retention_days")
     if any(not 1 <= v <= 525600 for v in sla.values()) or (days is not None and not 1 <= int(days) <= 3650):
         raise ValueError("plazo fuera de rango")
-    return {"levels": levels, "lists": list(lists.values()), "strict_ports": bool(d.get("strict_ports")), "sla_minutes": sla,
+    auto = {**AUTO, **(d.get("auto") or {})}
+    if auto["mode"] not in AUTO_MODES or not isinstance(auto["rules"], list) or len(auto["rules"]) > 500:
+        raise ValueError("respuesta automática inválida")
+    return {"auto": {"mode": auto["mode"], "rules": sorted({str(k)[:80] for k in auto["rules"]})}, "levels": levels, "lists": list(lists.values()), "strict_ports": bool(d.get("strict_ports")), "sla_minutes": sla,
             "retention_days": None if days is None else int(days)}
 
 

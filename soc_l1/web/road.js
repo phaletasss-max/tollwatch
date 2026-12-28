@@ -1,5 +1,5 @@
 'use strict';
-// Cada movimiento que ve el SOC es un vehículo. El SOC observa, no bloquea: un choque significa «detectado».
+// Cada movimiento que ve el SOC es un vehículo. Un choque significa «detectado», no «frenado».
 // Todo dato de red es no confiable: en la página entra como texto y en la carretera se dibuja con fillText.
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -27,6 +27,8 @@ const RESULT = {
   critica: { name: 'Crítico', plural: 'Críticos', what: 'Explota una bomba', why: 'Nivel 15. Revisalo ahora.', mark: 'M6 0v12M0 6h12M2 2l8 8M10 2l-8 8' },
 };
 const KINDS = Object.keys(RESULT);
+const NEURON = { pasa: 'Un pulso verde recorre la fibra', baja: 'La neurona se pone azul', media: 'Neurona amarilla, con ondas', alta: 'Naranja, y se propaga', critica: 'Roja, y tiñe todo el equipo' };
+let neural = localStorage.getItem('view') === 'neural';
 const icon = r => {
   const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
   for (const [k, v] of Object.entries({ width: 14, height: 14, viewBox: '-1 -1 14 14', class: 's-' + r, 'aria-hidden': 'true' })) s.setAttribute(k, v);
@@ -118,15 +120,22 @@ function choose(m) {
 }
 function renderSide() {
   const m = chosen;
+  const guide = () => el('ul', { class: 'guide' }, ...KINDS.map(k => el('li', {}, el('span', { class: 'res' }, icon(k), neural ? NEURON[k] : RESULT[k].what), el('small', {}, `${RESULT[k].name}. ${RESULT[k].why}`),
+    el('button', { class: 'mini', onclick: () => sample(k), 'aria-label': 'Ver ejemplo: ' + (neural ? NEURON[k] : RESULT[k].what) }, 'Ver ejemplo'))));
+  const caution = el('p', { class: 'dim' }, 'Detectar no es frenar: para pausar o terminar un programa, abrí su ficha y usá Responder. Y «pasó» quiere decir que ninguna regla lo marcó, no que sea seguro.');
+  if (!m && neural) return $('side').replaceChildren(el('h2', {}, 'Cómo leerla'),
+    el('p', {}, 'Al centro está tu equipo. Cada neurona es un programa y las de afuera son los equipos con los que habla. Tocá cualquiera para ver su ficha.'), guide(),
+    el('p', {}, 'Pulsos: van hacia afuera si algo sale, y hacia el centro si entra.'),
+    el('p', {}, 'Tamaño: la RAM que usa el programa. Brillo: su CPU. El anillo del centro es la CPU del equipo.'),
+    el('p', {}, 'Línea de puntos: un programa abrió al otro. Se ven los últimos 15 minutos, primero lo más grave.'), caution);
   if (!m) return $('side').replaceChildren(el('h2', {}, 'Cómo leerla'),
     el('p', {}, 'Los que van a la derecha salen de tu equipo; los que van a la izquierda entran. Todos pasan por el control del SOC.'),
-    el('ul', { class: 'guide' }, ...KINDS.map(k => el('li', {}, el('span', { class: 'res' }, icon(k), RESULT[k].what), el('small', {}, `${RESULT[k].name}. ${RESULT[k].why}`),
-      el('button', { class: 'mini', onclick: () => sample(k), 'aria-label': 'Ver ejemplo: ' + RESULT[k].what }, 'Ver ejemplo')))),
+    guide(),
     el('p', {}, 'Auto: conexión. Moto: petición web. Camión: algo que pasó dentro del equipo, como un programa, un archivo o un inicio de sesión.'),
     el('p', {}, 'Equipaje: la RAM y la CPU que usa ahora el programa. Las valijas crecen con el consumo y son rojas si está fuera de lo habitual. Va sin equipaje lo que ya terminó o no se sabe de qué programa es.'),
     el('h3', {}, 'El paisaje'),
     el('p', {}, 'Nubes, lluvia o tormenta: en los últimos 15 minutos hubo una alerta media, alta o crítica que sigue abierta. El humo de la casa crece con la CPU, y es negro si un programa consume fuera de lo habitual. La patrulla llega a lo que conviene revisar pronto.'),
-    el('p', { class: 'dim' }, 'El SOC observa, no bloquea: un choque significa que lo detectó, no que lo frenó. Y «pasó» quiere decir que ninguna regla lo marcó, no que sea seguro.'));
+    caution);
   const r = resultOf(m), a = alertOf(m), f = m.kind === 'auto' && !m.sample ? m.row : {}, file = el('div', {}, m.sample ? '' : el('p', { class: 'dim' }, 'Buscando de dónde vino…'));
   if (!m.sample) fillFile(m, file);
   const load = usageOf(m);
@@ -137,13 +146,14 @@ function renderSide() {
     m.sample && el('p', {}, 'Esto es un ejemplo. No quedó en el registro.'),
     a && m.kind !== 'camion' && el('p', {}, a.title), a && el('p', {}, a.detail), a?.status === 'falso_positivo' && el('p', { class: 'dim' }, 'Lo marcaste como falso positivo.'),
     el('dl', {}, ...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
-    file,
+    m.sample ? null : responseBox(...rowOf(m)), file,
     a && el('h3', {}, 'Qué revisar'), a && el('ol', {}, ...JSON.parse(a.playbook).map(s => el('li', {}, s))),
     a && el('p', {}, el('a', { class: 'btn', href: `${panelBase}/#alerta=${a.id}` }, 'Decidir en el panel'))].filter(Boolean));
 }
 
+const rowOf = m => m.kind === 'camion' ? ['alerts', m.alert] : m.kind === 'moto' ? ['http', m.row.id] : ['flows', m.row.id];
 async function fillFile(m, box) {
-  const [kind, id] = m.kind === 'camion' ? ['alerts', m.alert] : m.kind === 'moto' ? ['http', m.row.id] : ['flows', m.row.id];
+  const [kind, id] = rowOf(m);
   const d = await loadForensics(kind, id);
   if (!d) return box.replaceChildren(el('p', { class: 'dim' }, 'Ya no hay más datos de este movimiento.'));
   const ev = m.kind === 'camion' ? JSON.parse(m.row.evidence || '{}') : {}, listening = ev.LocalPort && !ev.RemoteIp;
@@ -211,7 +221,13 @@ const slots = () => Math.max(1, Math.min(5, Math.floor((W / 2 - 60 * S) / (158 *
 const slotX = c => gate() + c.d * Math.min(W / 2 - 50 * S, (130 + c.slot * 158) * S);
 
 function enqueue(m) {
-  if (document.hidden) { record(m); return drawLog(); }  // sin animación no hay control que lo registre
+  Neural.feed(m, neural && !document.hidden);
+  if (document.hidden || neural) {  // sin carretera no hay control que lo registre
+    record(m);
+    const result = resultOf(m);
+    if (neural && STAY[result]) announce({ m, result });
+    return drawLog();
+  }
   const same = queue.find(q => !q.m.sample && q.m.who === m.who && q.m.peer === m.peer && q.m.dir === m.dir && q.m.alert === m.alert);
   if (same) same.all.push(m);
   else if (resultOf(m) === 'pasa') queue.push({ m, all: [m] });
@@ -696,8 +712,7 @@ function frame(ms) {
     for (const c of cars) { c.x *= W / w; c.x0 *= W / w; c.y0 *= H / h; c.y = laneY(c.state === 'go' ? c.lane : c.d > 0 ? 5 : 0); }  // cada uno sigue en su carril
   }
   if (now - skyAt > 20) { skyAt = now; setSky(); }
-  if (!paused) step(dt, now);
-  draw(now);
+  if (neural) { Neural.step(dt, paused); Neural.draw(); } else { if (!paused) step(dt, now); draw(now); }
   requestAnimationFrame(frame);
 }
 function setPaused(p) {
@@ -707,7 +722,7 @@ function setPaused(p) {
 }
 function sample(result) {
   const m = { sample: result, key: '', kind: result === 'critica' ? 'camion' : 'auto', t: Date.now() / 1000, dir: 'out', net: 'publica', who: 'ejemplo.exe', peer: 'ejemplo.test', port: 443, src: 'Ejemplo' };
-  queue.unshift({ m, all: [m] });
+  if (neural) Neural.feed(m, true); else queue.unshift({ m, all: [m] });
   setPaused(false);
   if (innerWidth <= 760) $('stage').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
 }
@@ -716,7 +731,18 @@ function carAt(e) {
   return cars.filter(c => Math.abs(c.x - x) < 44 * S && y < c.y + 16 && y > c.y - (Math.max(50, loadHeight(c) - topOf(c))) * S).sort((a, b) => b.y - a.y)[0];
 }
 cv.addEventListener('pointermove', e => {
-  const c = carAt(e), t = $('tip');
+  const t = $('tip');
+  if (neural) {
+    const r = cv.getBoundingClientRect(), n = Neural.at(e.clientX - r.left, e.clientY - r.top);
+    cv.classList.toggle('over', !!n);
+    t.hidden = !n;
+    if (!n) return;
+    t.replaceChildren(el('b', {}, n.name), el('div', {}, n.note), n.load ? el('div', {}, `CPU ${cpuText(n.load)} · RAM ${memText(n.load)}`) : '', el('div', {}, RESULT[n.risk].name));
+    t.style.left = Math.max(4, Math.min(W - t.offsetWidth - 6, n.x - t.offsetWidth / 2)) + 'px';
+    t.style.top = (n.y - t.offsetHeight - 12 > 4 ? n.y - t.offsetHeight - 12 : n.y + 60) + 'px';
+    return;
+  }
+  const c = carAt(e);
   for (const o of cars) o.hover = o === c;
   cv.classList.toggle('over', !!c);
   t.hidden = !c;
@@ -726,7 +752,7 @@ cv.addEventListener('pointermove', e => {
   t.style.top = Math.max(4, c.y - (30 + loadHeight(c) - topOf(c)) * S - t.offsetHeight) + 'px';
 });
 cv.addEventListener('pointerleave', () => { $('tip').hidden = true; for (const c of cars) c.hover = false; });
-cv.addEventListener('click', e => { const c = carAt(e); if (c) choose(c.m); });
+cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), c = neural ? Neural.at(e.clientX - r.left, e.clientY - r.top) : carAt(e); if (c) choose(c.m); });
 
 /* ---------- Datos ---------- */
 let boot = null, first = true;
@@ -753,7 +779,7 @@ function receive(s) {
     const old = [...s.flows.filter(f => f.end).map(MOVE.flows), ...s.http.map(MOVE.http), ...own.map(MOVE.alerts)].sort((a, b) => a.t - b.t);
     for (const m of old) {
       known.set(m.key, { move: m, entry: null });
-      record(m);
+      record(m); Neural.feed(m, false);
       if (m.kind === 'camion') { counted.set(m.alert, m.row.count); entries[0].n = m.row.count; }
     }
     for (const f of s.flows) if (!f.end) arrive(MOVE.flows(f));
@@ -802,6 +828,23 @@ document.addEventListener('visibilitychange', () => {
   for (const q of queue.splice(0)) q.all.forEach(record);
   drawLog();
 });
+/** Dos vistas de lo mismo. Lo que iba en camino por la carretera pasa al registro. */
+function setView(on) {
+  neural = on;
+  localStorage.setItem('view', on ? 'neural' : 'carretera');
+  for (const q of queue.splice(0)) q.all.forEach(record);
+  for (const c of cars) if (!c.result) c.all.forEach(record);
+  cars = []; bits = []; $('tip').hidden = true;
+  $('mode').textContent = on ? 'Ver carretera' : 'Ver red neuronal';
+  $('sky').hidden = on;
+  document.querySelector('.brand span').textContent = on ? 'red neuronal' : 'carretera';
+  document.title = 'TollWatch: ' + (on ? 'red neuronal' : 'carretera');
+  cv.setAttribute('aria-label', (on ? 'Red animada: el equipo al centro, sus programas y los equipos con los que hablan.' : 'Carretera animada: cada vehículo es un movimiento de red o del equipo.') + ' El registro de abajo tiene la misma información en texto.');
+  if (on) Neural.start();
+  if (!chosen) renderSide();
+  drawLog();
+}
+$('mode').addEventListener('click', () => setView(!neural));
 $('pause').addEventListener('click', () => setPaused(!paused));
 $('sky').addEventListener('click', () => {
   const all = Object.keys(SKIES);
@@ -817,4 +860,4 @@ function setTheme(name) {
   setSky();
 }
 $('theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
-setTheme(localStorage.getItem('theme') || 'dark'); renderSide(); resize(); requestAnimationFrame(frame); poll();
+setTheme(localStorage.getItem('theme') || 'dark'); renderSide(); resize(); setView(neural); requestAnimationFrame(frame); poll();

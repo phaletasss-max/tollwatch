@@ -37,6 +37,7 @@ class Detector:
         self.lock = threading.RLock()
         self.disabled = store.disabled_rules()
         self.policy = Policy(store)
+        self.on_alert = None  # la respuesta automática se engancha acá
         self.starts = defaultdict(lambda: deque(maxlen=12))
 
     def set_enabled(self, key, enabled):
@@ -49,7 +50,7 @@ class Detector:
 
     def event(self, ev, ts=None, flow_id=None, http_id=None, replay=False, only=None):
         """replay: ya existía al arrancar, no cuenta para correlaciones. only: evaluar solo reglas que usan ese campo."""
-        ts, ev = ts or time.time(), safe(ev)
+        ts, ev = ts or time.time(), {**safe(ev), "_replay": replay}
         with self.lock:
             allowed, watched = self.policy.matching(ev)
             hits = [r for r in self.rules.match(ev) if r.key not in self.disabled and not (only and only not in r.fields) and not self.policy.mutes(r, allowed)]
@@ -141,11 +142,14 @@ class Detector:
         summary = render(SUMMARY.get(ev["_cat"], "{Message}"), ev).strip()
         prefix = f"{ev['Count']} eventos. " if rule.correlation else ""
         evidence = {k: redact(str(v))[:1500] for k, v in ev.items() if k[0] != "_" and v not in ("", None)}
+        fp = "|".join([rule.key, ev["_src"], *(redact(str(ev.get(g) or "")).lower() for g in group)])
         self.store.add_alert({
-            "fp": "|".join([rule.key, ev["_src"], *(redact(str(ev.get(g) or "")).lower() for g in group)]),
+            "fp": fp,
             "rule": rule.key, "sev": severity(level), "level": level, "src": ev["_src"], "cat": ev["_cat"], "proc_id": ev.get("_proc"),
             "title": redact(render(rule.template, ev))[:300], "detail": redact(f"{prefix}{summary}")[:1500],
             "description": rule.description,
             "mitre": ", ".join(f"{t} {TECHNIQUES.get(t.split('.')[0], '')}".strip() for t in rule.techniques),
             "playbook": PLAYBOOKS[rule.playbook or DEFAULT.get(ev["_cat"], "LOG")],
             "evidence": json.dumps(evidence, ensure_ascii=False)}, ts, flow_id, http_id)
+        if self.on_alert:
+            self.on_alert(rule, ev, fp)

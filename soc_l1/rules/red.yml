@@ -315,9 +315,10 @@ description: Un int√©rprete o netcat escucha en un puerto, o se usa un puerto t√
 logsource: {category: listening_port}
 detection:
   base: {Protocol: tcp, Owner: usuario}
-  bad: {LocalPort: [1337, 4444, 4445, 5552, 6666, 7777, 12345, 31337, 54321]}
+  bad: {LocalPort: [1337, 4444, 4445, 5552, 6666, 7777, 12345, 31337]}
+  dev: {LocalPort: 54321, Scope: red}  # solo hacia la red: en local lo usa Supabase para desarrollar
   shell: {ProcessName: [powershell.exe, pwsh.exe, cmd.exe, nc, nc.exe, ncat, ncat.exe, socat, bash, sh]}
-  condition: base and (bad or shell)
+  condition: base and (bad or shell or dev)
 tags: [attack.command-and-control, attack.persistence, attack.execution, attack.t1571, attack.t1059]
 soc: {key: RED-041, level: 13, title: "Posible puerta trasera: {ProcessName} escucha en el puerto {LocalPort}"}
 ---

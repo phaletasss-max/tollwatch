@@ -107,6 +107,7 @@ class Code:
                 docs.add(id(n.value))
             elif isinstance(n, (ast.For, ast.While, ast.ListComp, ast.GeneratorExp, ast.SetComp, ast.DictComp)):
                 self.looped.update(id(x) for x in ast.walk(n) if isinstance(x, ast.Call))
+        self.sets = [n for n in ast.walk(tree) if isinstance(n, ast.Set) or (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("set", "frozenset"))]
         self.imports = {v.split(".")[0] for v in self.alias.values()}
         self.xor = [n for n in ast.walk(tree) if isinstance(n, (ast.BinOp, ast.AugAssign)) and isinstance(n.op, ast.BitXor)]
         for n in ast.walk(tree):
@@ -265,7 +266,9 @@ def _analyze(source, label, layer, budget):
     if get and run and method("chmod"):
         add("descarga_y_ejecuta", get)
 
-    secret = texts(SECRETS)
+    # Un módulo que solo tiene esos nombres en un conjunto suele ser para excluirlos, como hacen las herramientas de seguridad
+    listed = {id(x) for s in code.sets for x in ast.walk(s)} if label else set()
+    secret = next((n for t, n in code.texts if SECRETS.search(t) and id(n) not in listed), None)
     if secret:
         add("robo_y_envio" if send else "lee_credenciales", secret)
 

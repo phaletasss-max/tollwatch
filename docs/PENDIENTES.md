@@ -6,6 +6,10 @@
 
 - Carretera más realista: tránsito que frena y cambia de carril, barreras, patrulla, y cielo, clima y humo según el estado del equipo.
 - [Guía de uso](USO.md).
+- Red neuronal: otra vista de lo mismo, con un botón para cambiar.
+- Responder: pausar, terminar y poner en cuarentena desde la ficha, solo sobre programas del usuario.
+- Respuesta automática con modo prueba (de fábrica) y real, reglas a elección y freno.
+- Menos falsas alarmas: fotos `.img`, peticiones al propio equipo, el puerto local 54321 y módulos que solo listan nombres de claves para excluirlos.
 - Corregido: en Windows sin WSL, si el SOC se cerraba de golpe, su agente de PowerShell seguía corriendo.
 
 ## Verificado el 28/12/2026
@@ -17,6 +21,7 @@
 | `--red`, con Chrome en modo teléfono | Rechaza sin clave o con una incorrecta. Con la correcta, todas las pantallas entran en el ancho |
 | Inspección HTTPS, con un perfil de Chrome aparte | Se ve la petición con su proceso y certificado. El token de prueba quedó oculto |
 | `HTTPS-activar.cmd` real, con la confirmación de Windows | Certificado instalado, proxy configurado y peticiones del navegador en el panel |
+| Responder en Windows desde WSL, con una copia de `ping` | Pausa, reanuda, aísla y restaura idéntico. Tarda unos 2 s y no genera alertas propias |
 | Activar y desactivar HTTPS | La lógica, en una copia aislada del registro y del almacén: restaura lo que había |
 
 ## Falta probar
@@ -25,12 +30,15 @@
 - [ ] El panel desde un celular real. Con WSL hay que abrir antes el firewall de Hyper-V, que requiere administrador ([cómo](USO.md#desde-el-celular)).
 - [ ] Las reglas de consumo con varios días de uso real. Con una hora y media, 153 de 165 programas ya tenían su valor habitual y solo avisó
   `CON-006`, por un navegador que subió de 3,5 a 5,7 GB.
+- [ ] La respuesta automática en modo prueba durante varios días, antes de usar el modo real.
 - [ ] macOS, BSD y un teléfono Android en equipos reales.
 - [ ] Que el flujo `pruebas.yml` pase en GitHub Actions: se ve en la pestaña Actions del repositorio.
 
 ## Falta hacer
 
-- [ ] `PY-006` marca herramientas de seguridad que mencionan los comandos que buscan. Hoy se resuelve permitiendo el script.
+- [ ] `NIX-001`, `NIX-002` y `NIX-005` también saltan con texto citado dentro de un comando, como los que arman los asistentes de programación.
+  Por eso no están entre las reglas que cortan solas.
+- [ ] `RED-001` avisa una vez por IP: un servicio con muchas direcciones repite el aviso. No se agrupa por nombre porque lo define el dueño de la IP.
 - [ ] Consumo: lectura y escritura en disco en macOS y BSD.
 - [ ] Consumo: guardar el gráfico de la última hora al reiniciar. Hoy se conserva solo lo habitual de cada programa.
 - [ ] La carpeta de datos, el paquete de Python y la clave del registro conservan el nombre anterior (`soc-l1`, `soc_l1`, `SOC-L1`).

@@ -238,7 +238,7 @@ class Usage:
         with self.lock:
             for key, g in self.programs.items():
                 if self._id(key) == rid:
-                    procs = [{"pid": x["pid"], "cpu": round(100 * x["cpu"] / self.cpus, 1), "mem": round(x["mem"], 1), "read": round(x["read"], 2), "write": round(x["write"], 2),
+                    procs = [{"pid": x["pid"], "id": None if x["own"] else x["p"].get("id"), "cpu": round(100 * x["cpu"] / self.cpus, 1), "mem": round(x["mem"], 1), "read": round(x["read"], 2), "write": round(x["write"], 2),
                               "cmd": redact(x["p"]["cmd"][:2000])[:300], "parent": x["p"]["parent"]} for x in g.procs[:30]]
                     return safe({**self._row(key, g), "history": self._points(g.history), "procs": procs, "cores": self.cpus})
         return None

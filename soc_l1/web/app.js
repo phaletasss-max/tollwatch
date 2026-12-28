@@ -242,6 +242,7 @@ function alertDetail(r) {
   return [el('h2', {}, r.title), el('p', {}, r.detail), r.description ? el('p', { class: 'dim' }, r.description) : null, levelScale(r.level),
     dl([['Severidad', badge(r.sev)], ['Nivel', `${r.level} de 15`], ['Estado', STATUS[r.status]], ['Plazo', slaCell(r)], ['Regla', el('button', { class: 'mini', onclick: () => { selected.rules = r.rule; goTo('rules', ''); } }, r.rule)], ['Equipo', r.src], ['MITRE', r.mitre],
       ['Primera vez', time(r.first)], ['Última vez', time(r.last)], ['Repeticiones', r.count]]),
+    responseBox('alerts', r.id),
     el('h3', {}, 'Qué revisar'), el('ol', {}, ...JSON.parse(r.playbook).map(s => el('li', {}, s))),
     el('h3', {}, 'Escalamiento'), stepper,
     el('h3', {}, 'Decisión'), note,
@@ -252,11 +253,11 @@ function alertDetail(r) {
 }
 const DETAIL = {
   alerts: alertDetail,
-  flows: r => [el('h2', {}, `${r.proc || 'Conexión'} ${r.dir === 'in' ? '←' : '→'} ${r.host || r.raddr}`), dl(flowPairs(r)),
+  flows: r => [el('h2', {}, `${r.proc || 'Conexión'} ${r.dir === 'in' ? '←' : '→'} ${r.host || r.raddr}`), dl(flowPairs(r)), responseBox('flows', r.id),
     ...(r.scope === 'publica' ? [lookups(r.raddr, r.host)] : [])],
   http: r => {
     const heads = j => dl(JSON.parse(j || '[]').map(([k, v]) => [k, v, 'mono']));
-    return [el('h2', {}, `${r.method} ${r.host}`), dl(httpPairs(r)), lookups(r.ip, r.host),
+    return [el('h2', {}, `${r.method} ${r.host}`), dl(httpPairs(r)), responseBox('http', r.id), lookups(r.ip, r.host),
       el('h3', {}, 'Cabeceras de la petición'), heads(r.req_headers), el('h3', {}, 'Cabeceras de la respuesta'), heads(r.resp_headers)];
   },
   ports: r => [el('h2', {}, `${r.proc || 'Proceso sin acceso'} en ${addr(r.addr, r.port)}`),

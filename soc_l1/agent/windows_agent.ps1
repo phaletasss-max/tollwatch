@@ -124,14 +124,14 @@ public static class SocNet {
         if (!EnumProcesses(b, b.Length * 4, out n)) return new int[0];
         int[] r = new int[n / 4]; Array.Copy(b, r, r.Length); return r;
     }
-    // Procesos nuevos desde la ultima llamada: pid|propio|ruta
+    // Procesos nuevos desde la ultima llamada: pid|propio|inicio|ruta
     public static string[] NewProcs(int[] pids) {
         var r = new List<string>(); var live = new HashSet<int>(pids);
         foreach (int pid in pids) {
             if (pid <= 4) continue;
             string[] i = Proc(pid); string old;
             if (Seen.TryGetValue(pid, out old) && old == i[0]) continue;
-            Seen[pid] = i[0]; r.Add(pid + "|" + i[1] + "|" + i[2]);
+            Seen[pid] = i[0]; r.Add(pid + "|" + i[1] + "|" + i[0] + "|" + i[2]);
         }
         foreach (int pid in new List<int>(Seen.Keys)) if (!live.Contains(pid)) Seen.Remove(pid);
         return r.ToArray();
@@ -200,7 +200,7 @@ function Send-Signatures {
 
 $images = @{}; $boot = $true
 function Update-Processes([int[]]$ids) {
-    $new = @([SocNet]::NewProcs($ids) | ForEach-Object { $p = $_.Split('|', 3); [pscustomobject]@{ Id = [int]$p[0]; Mine = $p[1] -eq '1'; Path = $p[2] } })
+    $new = @([SocNet]::NewProcs($ids) | ForEach-Object { $p = $_.Split('|', 4); [pscustomobject]@{ Id = [int]$p[0]; Mine = $p[1] -eq '1'; Start = $p[2]; Path = $p[3] } })
     if (-not $new.Count) { return }
     $details = @{}
     $mine = @($new | Where-Object Mine)
@@ -223,7 +223,7 @@ function Update-Processes([int[]]$ids) {
         }
         $sig = ''
         if ($p.Mine) { $sig = Get-Signature $p.Path }
-        Send-Event @{ t = 'proc'; pid = $p.Id; ppid = $ppid; name = $name; path = $p.Path; mine = $p.Mine; cmd = $images[$p.Id].cmd
+        Send-Event @{ t = 'proc'; pid = $p.Id; start = $p.Start; ppid = $ppid; name = $name; path = $p.Path; mine = $p.Mine; cmd = $images[$p.Id].cmd
             parent = $parent; parent_path = [string]$up.path; parent_cmd = [string]$up.cmd; signer = $sig; boot = $script:boot }
     }
     $script:boot = $false

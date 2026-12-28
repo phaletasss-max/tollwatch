@@ -64,6 +64,7 @@ class WindowsCollector(Collector):
         super().__init__("Windows", 5)
         self.tracker, self.cfg, self.store, self.on_ready = tracker, cfg, store, on_ready
         self.procs, self.proxy_clients, self.child = {}, {}, None
+        self.own_marks = set()  # contraseñas de un solo uso de los PowerShell que lanza la respuesta
 
     def tick(self):
         script = str(AGENT) if os.name == "nt" else subprocess.check_output(["wslpath", "-w", str(AGENT)], text=True).strip()
@@ -96,9 +97,12 @@ class WindowsCollector(Collector):
     def on_proc(self, ev):
         p = {k: ev[k] or "" for k in ("name", "path", "cmd", "parent", "parent_path", "parent_cmd", "signer")}
         p["owner"] = "usuario" if ev["mine"] else "sistema"
-        p.update(ppid=ev["ppid"], parent_id=(self.procs.get(ev["ppid"]) or {}).get("id"), local=seen_from_here)
+        p.update(start=ev.get("start", ""), ppid=ev["ppid"], parent_id=(self.procs.get(ev["ppid"]) or {}).get("id"), local=seen_from_here)
         self.procs[ev["pid"]] = p
         if ev["ppid"] in self.tracker.own_pids and p["name"].lower() in ("conhost.exe", "csc.exe", "cvtres.exe"):  # consola y compilador del agente
+            self.tracker.own_pids.add(ev["pid"])
+        if self.own_marks and p["cmd"].rsplit(" ", 1)[-1] in self.own_marks:
+            self.own_marks.discard(p["cmd"].rsplit(" ", 1)[-1])
             self.tracker.own_pids.add(ev["pid"])
         self.tracker.process(p, ev["pid"], replay=ev["boot"])
 

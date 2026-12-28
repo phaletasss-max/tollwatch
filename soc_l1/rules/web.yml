@@ -28,7 +28,8 @@ detection:
   ok: {sc-status: 200, cs-uri-scheme: https}
   type: {Flags|contains: ejecutable}
   ext: {cs-uri-path|re|i: '\.(exe|dll|msi|scr|hta|ps1|bat|vbs|iso|img|lnk|jar|dmg|pkg)$'}
-  condition: ok and (type or ext)
+  picture: {sc-content-type|startswith: image/}  # .img también es la extensión de muchas fotos
+  condition: ok and (type or (ext and not picture))
 falsepositives: [Instaladores y actualizaciones]
 tags: [attack.command-and-control, attack.t1105]
 soc: {key: WEB-003, level: 7, group: [cs-host, cs-uri-path], title: "Ejecutable descargado desde {cs-host}"}
@@ -48,7 +49,8 @@ id: 2ca0b712-b019-5380-ba51-1be54590313f
 logsource: {category: proxy}
 detection:
   ua: {c-useragent|contains: [PowerShell/, python-requests, Python-urllib, curl/, Wget/, Go-http-client, certutil, CertUtil, 'Microsoft BITS']}
-  condition: ua
+  here: {cs-host: ['127.0.0.1', localhost, '::1', '[::1]']}
+  condition: ua and not here
 falsepositives: [Herramientas de desarrollo y actualizadores]
 tags: [attack.command-and-control, attack.t1071.001]
 soc: {key: WEB-005, level: 4, title: "Script o herramienta de consola conectado a {cs-host}"}

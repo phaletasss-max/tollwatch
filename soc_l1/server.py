@@ -23,6 +23,7 @@ from .detector import Detector
 from .mitre import TECHNIQUES, pairs
 from .net import Iocs, ReverseDns
 from .policy import validate
+from .response import Refused, Responder
 from .sigma import RuleSet, severity
 from .store import HTTP_COLS, Store
 
@@ -44,7 +45,7 @@ STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/carretera": ("road.html", "text/html"), "/road.js": ("road.js", "text/javascript"), "/road.css": ("road.css", "text/css"),
           "/forensics.js": ("forensics.js", "text/javascript"), "/config": ("config.html", "text/html"),
           "/config.js": ("config.js", "text/javascript"), "/config.css": ("config.css", "text/css"),
-          "/style.css": ("style.css", "text/css")}
+          "/neural.js": ("neural.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
 PUBLIC = {"/login": ("login.html", "text/html"), "/login.js": ("login.js", "text/javascript"), "/style.css": STATIC["/style.css"]}
 SLA_MINUTES = {"critica": 15, "alta": 60, "media": 480, "baja": 1440}
 FEEDS = {"feodo": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
@@ -104,6 +105,7 @@ class Soc:
         self.trackers, self.collectors, self.win = [], [], None
         self.proxy, self.last_http, self.stopped = None, 0, False
         self._discover()
+        self.responder = Responder(self, DATA)
 
     def _apply_settings(self):
         p = self.detector.policy.data
@@ -317,6 +319,10 @@ def make_handler(soc, access=None, port=None):
                     q = parse_qs(url.query)
                     d = forensics.build(soc, q["kind"][0], int(q["id"][0]))
                     self.json(200 if d else 404, d)
+                elif url.path in ("/api/respond", "/api/actions"):
+                    q = parse_qs(url.query)
+                    d = soc.responder.view() if url.path == "/api/actions" else soc.responder.info(q["kind"][0], int(q["id"][0]))
+                    self.json(200, {**d, "local": not access})
                 elif url.path == "/api/history":
                     self.json(200, soc.store.history(int(parse_qs(url.query)["id"][0])))
                 elif url.path in ("/api/flows", "/api/http"):
@@ -375,8 +381,18 @@ def make_handler(soc, access=None, port=None):
                     d = json.loads(body)
                     row = soc.store.triage(int(d["id"]), d["status"], d.get("note", ""), d.get("tier"))
                     return self.json(200 if row else 404, row)
+                if self.path in ("/api/respond", "/api/restore"):
+                    if access:
+                        return self.json(403, {"error": "por seguridad, las respuestas solo se dan desde el propio equipo"})
+                    d = json.loads(body)
+                    try:
+                        return self.json(200, soc.responder.restore(int(d["id"])) if self.path == "/api/restore" else soc.responder.act(d["action"], d["kind"], int(d["id"])))
+                    except Refused as e:
+                        return self.json(409, {"error": str(e)})
                 if self.path in ("/api/policy", "/api/policy/add"):
                     d = json.loads(body)
+                    if access and self.path == "/api/policy" and validate(d)["auto"] != soc.detector.policy.data["auto"]:
+                        return self.json(403, {"error": "la respuesta automática solo se cambia desde el propio equipo"})
                     if self.path.endswith("add"):
                         old = soc.detector.policy.data
                         d = {**old, "lists": [*old["lists"], d]}

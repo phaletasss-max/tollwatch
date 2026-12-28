@@ -64,6 +64,44 @@ function forensicNodes(d) {
 }
 const loadForensics = (kind, id) => fetch(`/api/forensics?kind=${kind}&id=${id}`).then(r => r.ok ? r.json() : null).catch(() => null);
 
+/** Pausar, terminar o aislar. Siempre muestra a qué procesos afecta y pide confirmación. */
+let answering = { key: '', node: null };  // la ficha se redibuja seguido: la confirmación a medio dar no se pierde
+function responseBox(kind, id) {
+  if (!id) return null;
+  const key = kind + id;
+  if (answering.key === key) return answering.node;
+  const box = el('div', {}), node = F.section('Responder', box);
+  const button = (text, run, cls) => el('button', { class: cls || '', onclick: run }, text);
+  const say = (text, bad) => el('p', { class: bad ? 'bad' : '', role: 'status' }, text);
+  async function load(...before) {
+    const d = await fetch(`/api/respond?kind=${kind}&id=${id}`).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!d) return box.replaceChildren(...before, say('No se pudo consultar el proceso.', true));
+    if (!d.local) return box.replaceChildren(...before, el('p', { class: 'dim' }, 'Por seguridad, las respuestas solo se dan desde el propio equipo.'));
+    const n = d.procs.length, all = n === 1 ? 'el proceso' : `los ${n} procesos`, row = el('div', { class: 'row' });
+    const ask = (action, title, note, yes, cls) => () => box.replaceChildren(el('p', {}, el('b', {}, title)),
+      n && action !== 'reanudar' ? el('ul', { class: 'findings' }, ...d.procs.slice(0, 12).map(p => el('li', {}, el('b', {}, `${p.name} (${p.pid})`), p.cmd ? el('span', { class: 'mono' }, p.cmd) : ''))) : '',
+      n > 12 ? el('p', {}, `y ${n - 12} más.`) : '', el('p', { class: 'dim' }, note),
+      el('div', { class: 'row' }, button(yes, () => run(action), cls), button('Cancelar', () => load())));
+    if (n) {
+      row.append(d.paused ? button('Reanudar', () => run('reanudar'))
+        : button('Pausar', ask('pausar', `¿Pausar ${all}?`, 'Queda congelado y se puede reanudar. Sirve para revisar con calma.', 'Sí, pausar')),
+      button('Terminar', ask('terminar', `¿Terminar ${all}?`, 'Se pierde lo que no esté guardado. Si algo lo vuelve a abrir, avisará otra vez.', 'Sí, terminar', 'danger')));
+    }
+    if (d.file) row.append(button('Poner en cuarentena', ask('cuarentena', '¿Aislar este archivo?', `${d.file} sale de su carpeta y queda guardado sin poder ejecutarse.${n ? ` Antes se termina ${all}.` : ''} Se puede restaurar en Configuración, Respuesta.`, 'Sí, aislar', 'danger')));
+    box.replaceChildren(...before, d.why ? el('p', { class: 'dim' }, d.why) : n > 1 ? el('p', {}, `Abarca ${n} procesos: este y los que abrió.`) : '', d.paused ? el('p', {}, el('b', {}, 'Está en pausa.')) : '', row,
+      n && !d.file && d.file_why ? el('p', { class: 'dim' }, `Cuarentena: ${d.file_why}`) : '');
+  }
+  async function run(action) {
+    box.replaceChildren(el('p', { class: 'dim', role: 'status' }, 'Un momento…'));
+    const r = await fetch('/api/respond', { method: 'POST', headers: { 'X-SOC': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ action, kind, id }) }).catch(() => null);
+    const d = await r?.json().catch(() => null);
+    load(say(d ? d.detail || d.error : 'El SOC no responde.', !r?.ok || !d?.ok));
+  }
+  load(el('p', { class: 'dim' }, ''));
+  answering = { key, node };
+  return node;
+}
+
 /** Permitir o vigilar algo sin salir de la ficha. */
 async function addToPolicy(entry) {
   const r = await fetch('/api/policy/add', { method: 'POST', headers: { 'X-SOC': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(entry) }).catch(() => null);

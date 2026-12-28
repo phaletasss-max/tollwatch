@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 import unittest.mock
 import urllib.error
@@ -29,6 +30,7 @@ from soc_l1.mitre import TACTICS_OF, TECHNIQUES, pairs
 from soc_l1.net import Iocs, clean_ip, scope_of
 from soc_l1.playbooks import PLAYBOOKS
 from soc_l1.policy import validate
+from soc_l1.response import BRAKE, Refused, Responder, in_system
 from soc_l1.sigma import Rule, RuleError, RuleSet, severity
 from soc_l1.store import Store, ptr_domain
 from soc_l1.usage import EVERY, LEARN, WINDOW
@@ -466,6 +468,24 @@ class EvasionTest(Base):
         self.assertNotIn("PROC-040", self.fired("process_creation", ProcessName="svchost.exe", Image=r"C:\WINDOWS\system32\svchost.exe"))
 
 
+class NoiseTest(Base):
+    def test_fotos_y_direcciones_locales(self):
+        web = lambda **ev: self.fired("proxy", "", **{"sc-status": 200, "cs-uri-scheme": "https", "cs-host": "x.example", "Flags": "", **ev})
+        self.assertNotIn("WEB-003", web(**{"cs-uri-path": "/foto.img", "sc-content-type": "image/jpeg"}))
+        self.assertIn("WEB-003", web(**{"cs-uri-path": "/disco.img", "sc-content-type": "application/octet-stream"}))
+        self.assertIn("WEB-003", web(**{"cs-uri-path": "/foto.jpg", "sc-content-type": "image/jpeg", "Flags": "ejecutable"}))
+        self.assertEqual([("WEB-005" in web(**{"cs-host": h, "c-useragent": "curl/8"})) for h in ("127.0.0.1", "x.example")], [False, True])
+
+    def test_puerto_de_desarrollo(self):
+        listen = lambda port, scope: "RED-041" in self.fired("listening_port", Protocol="tcp", Owner="usuario", ProcessName="node.exe", LocalPort=port, Scope=scope)
+        self.assertEqual([listen(54321, "local"), listen(54321, "red"), listen(4444, "local")], [False, True, True])
+
+    def test_lista_de_exclusion_en_un_modulo(self):
+        listed, reads = "SKIP = frozenset(('id_rsa', '.netrc'))", "print(open('/home/a/.ssh/id_rsa').read())"
+        ids = lambda code, label: {f["id"] for f in scripts.analyze(code, label)["findings"]}
+        self.assertEqual((ids(listed, "m.py"), ids(listed, ""), ids(listed + "\n" + reads, "m.py")), (set(), {"lee_credenciales"}, {"lee_credenciales"}))
+
+
 class PolicyTest(Base):
     def listen(self, port, proc="node", scope="red"):
         self.det.event({"_cat": "listening_port", "_src": "x", "_product": "linux", "Protocol": "tcp", "Scope": scope, "Owner": "usuario", "ProcessName": proc, "LocalPort": port,
@@ -708,9 +728,11 @@ class ServerTest(unittest.TestCase):
                                   call("/api/policy/add", {"kind": "ip", "value": "10.0.0.9", "action": "avisar"}, X_SOC="1")[0]], [403, 400, 200, 200])
                 view = json.loads(call("/api/policy")[1])
                 self.assertEqual((len(view["policy"]["lists"]), next(r["level"] for r in view["rules"] if r["key"] == "RED-020")), (2, 15))
-                self.assertEqual([call(p)[0] for p in ("/config", "/config.js", "/config.css", "/forensics.js", "/api/forensics?kind=flows&id=999999", "/api/forensics?kind=settings&id=1")], [200] * 4 + [404, 400])
+                self.assertEqual([call(p)[0] for p in ("/config", "/config.js", "/config.css", "/forensics.js", "/neural.js", "/api/forensics?kind=flows&id=999999", "/api/forensics?kind=settings&id=1")], [200] * 5 + [404, 400])
                 self.assertIn(b"road.js", call("/", base=f"http://127.0.0.1:{road}")[1])
                 self.assertEqual([call("/api/state", base=f"http://127.0.0.1:{road}")[0], call("/api/state", base=f"http://127.0.0.1:{road}", Host="malo.example")[0]], [200, 403])
+                self.assertEqual([call("/api/actions")[0], call("/api/respond", {"action": "terminar", "kind": "procs", "id": 1})[0], call("/api/respond", {"action": "terminar", "kind": "procs", "id": 999999}, X_SOC="1")[0],
+                                  call("/api/respond", {"action": "borrar", "kind": "procs", "id": 1}, X_SOC="1")[0], call("/api/restore", {"id": 1}, X_SOC="1")[0]], [200, 403, 409, 400, 409])
                 # Desde otros dispositivos: nada sin la clave
                 far = f"https://127.0.0.1:{lan}"
                 self.assertIn(b"login.js", call("/", base=far)[1])
@@ -720,6 +742,8 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual([call("/login", {"key": key}, far)[0], call("/login", {"key": key.upper()}, far, X_SOC="1")[0]], [403, 200])
                 self.assertTrue(all(x in cookies[-1] for x in ("HttpOnly", "Secure", "SameSite=Strict")))
                 session = {"Cookie": cookies[-1].split(";")[0]}
+                self.assertEqual([call("/api/respond", {"action": "terminar", "kind": "procs", "id": 1}, far, X_SOC="1", **session)[0], call("/api/restore", {"id": 1}, far, X_SOC="1", **session)[0],
+                                  call("/api/policy", {"auto": {"mode": "real"}}, far, X_SOC="1", **session)[0]], [403, 403, 403])
                 self.assertEqual([call("/api/state", base=far, **session)[0], call("/api/rule", rule, far, **session)[0], call("/api/ingest", {}, far, **session)[0],
                                   call("/logout", {}, far, X_SOC="1", **session)[0], call("/api/state", base=far, **session)[0]], [200, 403, 403, 200, 401])
                 self.assertEqual(call("/api/state", **session)[0], 200)
@@ -728,6 +752,194 @@ class ServerTest(unittest.TestCase):
                 code = p.wait(30)
             if os.name != "nt":
                 self.assertEqual(code, 0)
+
+
+@unittest.skipUnless(sys.platform == "linux", "usa /proc")
+class ResponseTest(Base):
+    """Con procesos de verdad: solo se toca lo pedido."""
+
+    def setUp(self):
+        super().setUp()
+        self.t = self.tracker("linux")
+        self.c = LinuxCollector("Equipo", self.t, {"interval": 2})
+        self.data, self.work = Path(self.tmp.name, "datos"), Path(self.tmp.name, "trabajo")
+        self.data.mkdir()
+        self.work.mkdir()
+        self.r = Responder(types.SimpleNamespace(collectors=[self.c], win=None, detector=self.det, store=self.store), self.data)
+        self.c.scan()
+
+    def run_it(self, *cmd):
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait()))
+        for _ in range(100):
+            self.c.scan()
+            got = self.c.procs.get(p.pid)
+            if got and got.get("id") and got["cmd"].startswith(cmd[0]):
+                return p, got["id"]
+            time.sleep(.05)
+        self.fail("no se vio el proceso")
+
+    def script(self, code="import time; time.sleep(60)"):
+        path = self.work / "malo.py"
+        path.write_text(code)
+        path.chmod(0o640)
+        return (path, *self.run_it(sys.executable, str(path)))
+
+    def fire(self, proc_id, replay=False, script=""):
+        self.det.event({**self.t.base("script_execution"), "ProcessName": "python3", "Script": script or f"/x/{proc_id}.py", "ScriptName": "x.py", "Indicators": "consola_inversa", "Owner": "usuario", "_proc": proc_id}, replay=replay)
+
+    def test_termina_el_proceso_y_lo_que_abrio(self):
+        other, _ = self.run_it("sleep", "62")
+        p, pid = self.run_it("sh", "-c", "sleep 60 & sleep 61; true")
+        time.sleep(.3)
+        self.c.scan()
+        self.assertEqual(len(self.r.info("procs", pid)["procs"]), 3)
+        a = self.r.act("terminar", "procs", pid)
+        self.assertEqual((a["ok"], a["mode"], p.wait(5)), (1, "manual", -signal.SIGKILL))
+        self.assertIsNone(other.poll())
+        time.sleep(.2)
+        self.c.scan()
+        self.assertFalse([x["cmd"] for x in self.c.procs.values() if x["cmd"] in ("sleep 60", "sleep 61")])
+        with self.assertRaises(Refused):
+            self.r.act("terminar", "procs", pid)
+
+    def test_pausa_y_reanuda(self):
+        p, pid = self.run_it("sleep", "60")
+        state = lambda: Path(f"/proc/{p.pid}/stat").read_text().rpartition(")")[2].split()[0]
+        self.r.act("pausar", "procs", pid)
+        time.sleep(.1)
+        self.assertEqual((state(), self.r.info("procs", pid)["paused"]), ("T", True))
+        self.r.act("reanudar", "procs", pid)
+        time.sleep(.1)
+        self.assertEqual((state(), self.r.info("procs", pid)["paused"]), ("S", False))
+
+    def test_no_toca_lo_que_no_debe(self):
+        p, pid = self.run_it("sleep", "60")
+        live = self.c.procs[p.pid]
+        self.c.procs[p.pid] = {**live, "cmd": "app --token=SECRETO123456"}
+        self.assertNotIn("SECRETO123456", json.dumps(self.r.info("procs", pid)))
+        for change, why in (({"name": "systemd", "path": "/usr/lib/systemd/systemd"}, "sesión"), ({"owner": "sistema"}, "otro usuario")):
+            self.c.procs[p.pid] = {**live, **change}
+            with self.assertRaisesRegex(Refused, why):
+                self.r.act("terminar", "procs", pid)
+        self.c.procs[p.pid] = {**live, "start": "1"}  # el número se reutilizó: es otro programa
+        self.assertEqual(self.r.act("terminar", "procs", pid)["ok"], 0)
+        self.c.procs[p.pid] = {**live, "name": "systemd", "path": "/tmp/systemd"}  # un nombre conocido no protege a un impostor
+        self.t.own_pids.add(p.pid)
+        with self.assertRaisesRegex(Refused, "TollWatch"):
+            self.r.act("terminar", "procs", pid)
+        self.assertIsNone(p.poll())
+        self.t.own_pids.discard(p.pid)
+        self.assertEqual(self.r.act("terminar", "procs", pid)["ok"], 1)
+
+    def test_cuarentena_ida_y_vuelta(self):
+        path, p, pid = self.script("import time; time.sleep(60)  # original")
+        self.assertEqual(self.r.info("procs", pid)["file"], str(path.resolve()))
+        a = self.r.act("cuarentena", "procs", pid)
+        self.assertEqual((path.exists(), p.wait(5)), (False, -signal.SIGKILL))
+        saved = self.r.vault / a["vault"]
+        self.assertNotIn(b"original", saved.read_bytes())
+        path.write_text("otro")
+        with self.assertRaisesRegex(Refused, "Ya hay otro archivo"):
+            self.r.restore(a["id"])
+        self.assertEqual(path.read_text(), "otro")
+        path.unlink()
+        self.r.restore(a["id"])
+        self.assertEqual((path.read_text(), path.stat().st_mode & 0o777, saved.exists()), ("import time; time.sleep(60)  # original", 0o640, False))
+        with self.assertRaises(Refused):
+            self.r.restore(a["id"])
+        _, sleep = self.run_it("sleep", "60")
+        self.assertIn("del sistema", self.r.info("procs", sleep)["file_why"])
+        with self.assertRaises(Refused):
+            self.r.act("cuarentena", "procs", sleep)
+
+    def auto(self, mode):
+        self.det.policy.set(validate({"auto": {"mode": mode, "rules": ["PY-001"]}}))
+
+    def actions(self, n):
+        for _ in range(100):
+            if len(self.r.view()["actions"]) >= n:
+                break
+            time.sleep(.05)
+        return [(a["mode"], a["ok"]) for a in self.r.view()["actions"]]
+
+    def test_automatico(self):
+        self.assertEqual(self.det.policy.data["auto"]["mode"], "prueba")  # de fábrica no corta nada
+        self.auto("prueba")
+        p, pid = self.run_it("sleep", "60")
+        self.fire(pid, replay=True)
+        self.fire(pid)
+        self.fire(pid)
+        self.assertEqual((self.actions(1), p.poll()), ([("prueba", 1)], None))
+        self.assertEqual(self.r.view()["trial"], {"PY-001": 1})
+        self.auto("real")
+        q, qid = self.run_it("sleep", "61")
+        mine = lambda n: self.store.query("SELECT id FROM alerts WHERE rule='PY-001' AND proc_id=?", n)[0]["id"]
+        self.store.triage(mine(pid), "falso_positivo", "")
+        self.r.handled.clear()
+        self.fire(pid)
+        self.fire(qid)
+        self.assertEqual((q.wait(5), self.actions(2)[0], p.poll()), (-signal.SIGKILL, ("auto", 1), None))
+        self.assertIn("(automático)", self.store.history(mine(qid))[-1]["action"])
+        # Dos copias del mismo script comparten la alerta: se cortan las dos
+        (a, aid), (b, bid) = self.run_it("sleep", "63"), self.run_it("sleep", "64")
+        self.fire(aid, script="/x/doble.py")
+        self.fire(bid, script="/x/doble.py")
+        self.assertEqual((a.wait(5), b.wait(5), len(self.actions(4))), (-signal.SIGKILL, -signal.SIGKILL, 4))
+        self.r.recent.extend([time.time()] * BRAKE)
+        z, zid = self.run_it("sleep", "62")
+        self.fire(zid)
+        self.assertEqual((self.actions(5)[0], z.poll()), (("freno", 0), None))
+
+
+class ProtectedTest(Base):
+    def test_programas_que_no_se_tocan(self):
+        """Solo decide; no actúa sobre nada."""
+        c = types.SimpleNamespace(procs={}, tracker=types.SimpleNamespace(src="Windows", own_pids={9}))
+        r = Responder(types.SimpleNamespace(collectors=[c], win=c, detector=self.det, store=self.store), self.tmp.name)
+        r._apply = lambda *a: self.fail("no debía actuar")
+        row = {"id": 1, "src": "Windows", "pid": 5, "path": "", "cmd": ""}
+
+        def names(*procs):
+            c.procs = {pid: {**NO_PROC, "id": i, "ppid": up, "start": "7", "owner": "usuario", "cmd": "", "name": path.rsplit("\\", 1)[-1], "path": path} for i, (pid, up, path) in enumerate(procs, 1)}
+            return [p["name"] for _, p in r._targets(row)[1]]
+        for path in (r"C:\Windows\explorer.exe", r"C:\Windows\System32\svchost.exe", r"C:\Program Files\WSL\wsl.exe"):
+            with self.subTest(path), self.assertRaisesRegex(Refused, "sesión"):
+                names((5, 1, path))
+        with self.assertRaisesRegex(Refused, "TollWatch"):
+            names((9, 1, r"C:\x\powershell.exe"))
+        self.assertEqual(names((5, 1, r"C:\Users\x\explorer.exe")), ["explorer.exe"])  # se hace pasar por el del sistema
+        self.assertEqual(names((5, 1, r"C:\x\a.exe"), (6, 5, r"C:\x\b.exe"), (7, 5, r"C:\Windows\System32\svchost.exe"), (9, 5, r"C:\x\c.exe"), (8, 1, r"C:\x\d.exe")), ["a.exe", "b.exe"])
+        self.assertEqual([in_system(x) for x in (r"C:\Windows\a", "/mnt/c/Program Files (x86)/a", "/usr/bin/a", "/home/a/usr/bin/a", r"D:\juegos\a", "/mnt/d/a")], [True] * 3 + [False] * 3)
+
+
+@unittest.skipUnless(os.name == "nt", "agente de Windows")
+class WindowsResponseTest(unittest.TestCase):
+    def test_pausa_reanuda_y_termina_solo_al_hijo(self):
+        with temp_dir() as d:
+            log = Path(d, "latidos")
+            code = "import sys, time\nwhile True:\n    open(sys.argv[1], 'a').write('.')\n    time.sleep(.05)"
+            child = subprocess.Popen([sys.executable, "-c", code, str(log)])
+            try:
+                start = subprocess.check_output([powershell(), "-NoProfile", "-Command", f"(Get-Process -Id {child.pid}).StartTime.ToFileTimeUtc()"], text=True).strip()
+                c = types.SimpleNamespace(own_marks=set())
+                run = lambda action, when=start: Responder._windows(c, action, [(child.pid, {"start": when})])[child.pid]
+
+                def beats():
+                    before = log.stat().st_size
+                    time.sleep(1)
+                    return log.stat().st_size > before
+                self.assertTrue(beats())
+                self.assertEqual((run("terminar", str(int(start) + 1)), child.poll()), ("ya no existe", None))  # otro programa con el mismo número
+                self.assertEqual((run("pausar"), beats()), ("ok", False))
+                self.assertEqual((run("reanudar"), beats()), ("ok", True))
+                self.assertEqual(run("terminar"), "ok")
+                child.wait(5)
+                self.assertEqual(run("terminar"), "ya no existe")
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                child.wait()
 
 
 @unittest.skipUnless(os.name == "nt", "agente de Windows")

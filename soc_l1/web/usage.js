@@ -5,7 +5,7 @@ const USAGE_RANK = { anomalo: 0, alto: 1, aprendiendo: 2, normal: 2 };
 const pct = n => n.toLocaleString('es', { maximumFractionDigits: 1 }) + ' %';
 const mega = n => size(n * 1048576);
 const rate = n => n < .01 ? '—' : mega(n) + '/s';
-let usageSources = [], usageDetail = null, usageKey = '';
+let usageSources = [], usageDetail = null, usageKey = '', usageProc = null;
 
 const meter = (value, text, state) => {
   const g = svg('svg', { width: 60, height: 8, viewBox: '0 0 60 8', 'aria-hidden': 'true' }, svg('rect', { width: 60, height: 8, rx: 2, class: 'track' }),
@@ -44,7 +44,8 @@ DETAIL.usage = u => {
       ...block('CPU en la última hora (%)', u.usual_cpu == null ? learning : `Línea punteada: hasta ${pct(u.usual_cpu)}, lo habitual.`, 'cpu', u.usual_cpu),
       ...block('Memoria en la última hora (MB)', u.usual_mem == null ? null : `Línea punteada: hasta ${mega(u.usual_mem)}, lo habitual.`, 'mem', u.usual_mem),
       el('h3', {}, u.n > d.procs.length ? `Los ${d.procs.length} procesos que más usan, de ${u.n}` : 'Procesos'),
-      el('ul', { class: 'findings' }, ...d.procs.map(p => el('li', {}, el('b', {}, `PID ${p.pid}: ${pct(p.cpu)} de CPU, ${mega(p.mem)}`), p.cmd ? el('span', { class: 'mono' }, p.cmd) : null, p.parent ? el('small', {}, 'Lo inició ' + p.parent) : null)))]
+      el('ul', { class: 'findings' }, ...d.procs.map(p => el('li', {}, el('b', {}, `PID ${p.pid}: ${pct(p.cpu)} de CPU, ${mega(p.mem)}`), p.cmd ? el('span', { class: 'mono' }, p.cmd) : null, p.parent ? el('small', {}, 'Lo inició ' + p.parent) : null,
+        p.id ? usageProc === p.id ? responseBox('procs', p.id) : el('div', { class: 'row' }, el('button', { class: 'mini', onclick: () => { usageProc = p.id; renderDetail(); } }, 'Responder')) : null)))]
       : [el('p', { class: 'dim' }, 'Cargando…')]),
     el('div', { class: 'row' }, el('button', { onclick: () => goTo('flows', `proc:="${u.name}"`) }, 'Ver sus conexiones'), el('button', { onclick: () => goTo('alerts', `"${u.name}"`) }, 'Ver sus alertas'))];
 };

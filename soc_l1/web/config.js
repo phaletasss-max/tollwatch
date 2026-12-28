@@ -14,7 +14,7 @@ const SCENE = { baja: 'banderín', media: 'asaltante', alta: 'choque', critica: 
 const sevOf = n => n >= 15 ? 'critica' : n >= 12 ? 'alta' : n >= 7 ? 'media' : 'baja';
 const WAYS = { todas: 'Cualquiera', escucha: 'Abierto en tu equipo', entra: 'Conexión que entra', sale: 'Conexión que sale' };
 const GROUPS = { RED: 'Red', IOC: 'Listas de amenazas', PROC: 'Programas de Windows', NIX: 'Programas de Linux y macOS', PY: 'Scripts de Python', POL: 'Tu configuración', PERS: 'Arranque automático y archivos', AUTH: 'Accesos', AV: 'Antivirus', SIS: 'Sistema', WEB: 'Web', IDS: 'Suricata' };
-let data = null, tab = 'puerto', search = '', group = '';
+let actions = null, data = null, tab = 'puerto', search = '', group = '';
 
 async function send(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'X-SOC': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
@@ -112,10 +112,58 @@ function terms() {
     el('h2', {}, 'Historial'), el('div', { class: 'sla' }, field('Días que se guardan los registros', data.retention_days, (p, n) => { p.retention_days = n; }, 3650))];
 }
 
+const MODES = {
+  apagado: ['Apagado', 'Solo avisa. Podés responder a mano desde la ficha de cada movimiento.'],
+  prueba: ['Prueba', 'No corta nada: anota qué habría terminado. Miralo unos días antes de pasar al modo real.'],
+  real: ['Real', 'Termina el proceso y los que abrió apenas salta una de las reglas elegidas.'],
+};
+const RESULTS = { manual: 'A mano', prueba: 'Prueba', auto: 'Automático', freno: 'Freno' };
+const NAMES = { terminar: 'Terminar', pausar: 'Pausar', reanudar: 'Reanudar', cuarentena: 'Cuarentena' };
+const when = t => new Date(t * 1000).toLocaleString('es', { hour12: false, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function answers() {
+  if (!actions) { loadActions(); return [el('h1', {}, 'Respuesta'), el('p', {}, 'Cargando…')]; }
+  const auto = data.policy.auto, ruleOf = k => data.rules.find(r => r.key === k), locked = !actions.local;
+  const choose = mode => {
+    if (mode === 'real' && !confirm(`TollWatch va a terminar programas sin preguntarte cuando salte alguna de estas ${auto.rules.length} reglas. Se puede perder trabajo sin guardar. ¿Activarlo?`)) return render();
+    attempt(p => { p.auto.mode = mode; });
+  };
+  const pick = el('select', { 'aria-label': 'Regla para agregar', disabled: locked }, ...data.rules.filter(r => !auto.rules.includes(r.key)).map(r => el('option', { value: r.key }, `${r.key} ${r.title}`)));
+  const held = actions.actions.filter(a => a.action === 'cuarentena' && !a.restored);
+  return [el('h1', {}, 'Respuesta'), el('p', {}, 'Qué hace TollWatch cuando detecta algo grave. Solo alcanza a los programas de tu usuario; nunca a los del sistema ni a los que mantienen tu sesión.'),
+    locked ? el('p', { class: 'bad' }, 'Por seguridad, esto solo se cambia desde el propio equipo.') : null,
+    el('h2', {}, 'Respuesta automática'),
+    el('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Respuesta automática' }, ...Object.entries(MODES).map(([k, [name, text]]) => el('label', { class: 'switch' },
+      el('input', { type: 'radio', name: 'auto', value: k, checked: auto.mode === k, disabled: locked, onchange: () => choose(k) }), el('span', {}, el('b', {}, name), el('small', {}, text))))),
+    el('p', {}, 'Si hace 5 cortes en 10 minutos, se frena solo y vuelve a limitarse a avisar. Lo que ya estaba abierto al iniciar el SOC se decide a mano.'),
+    el('h2', {}, 'Reglas que pueden cortar'),
+    auto.rules.length ? el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Regla'), el('th', {}, 'En modo prueba'), el('th', {}))), el('tbody', {}, ...auto.rules.map(k => el('tr', {},
+      el('td', {}, ruleOf(k)?.title || k, el('div', { class: 'was' }, k)), el('td', {}, actions.trial[k] ? `habría cortado ${actions.trial[k]} ${actions.trial[k] === 1 ? 'vez' : 'veces'}` : 'nunca habría cortado'),
+      el('td', {}, el('button', { disabled: locked, onclick: () => attempt(p => { p.auto.rules = p.auto.rules.filter(x => x !== k); }) }, 'Quitar'))))))
+      : el('p', { class: 'none card' }, 'Ninguna: no va a cortar nada.'),
+    el('div', { class: 'find' }, pick, el('button', { disabled: locked, onclick: () => attempt(p => { p.auto.rules.push(pick.value); }) }, 'Agregar regla')),
+    el('p', {}, 'Las de fábrica casi no se equivocan. Antes de agregar otra, fijate en el panel que no salte con programas tuyos.'),
+    el('h2', {}, 'Cuarentena'),
+    held.length ? el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Archivo'), el('th', {}, 'Cuándo'), el('th', {}))), el('tbody', {}, ...held.map(a => el('tr', {},
+      el('td', { class: 'mono' }, a.path, el('div', { class: 'was' }, 'SHA-256 ' + a.sha256)), el('td', {}, when(a.ts)),
+      el('td', {}, el('button', { disabled: locked, onclick: () => { if (confirm(`¿Devolver ${a.path} a su carpeta? Va a poder ejecutarse otra vez.`)) send('/api/restore', { id: a.id }).then(() => status('Restaurado')).catch(e => status(e.message, true)).then(loadActions); } }, 'Restaurar'))))))
+      : el('p', { class: 'none card' }, 'No hay archivos aislados.'),
+    el('h2', {}, 'Lo que se hizo'),
+    actions.actions.length ? el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Cuándo'), el('th', {}, 'Acción'), el('th', {}, 'Resultado'))), el('tbody', {}, ...actions.actions.slice(0, 100).map(a => el('tr', {},
+      el('td', {}, when(a.ts)), el('td', {}, NAMES[a.action], el('div', { class: 'was' }, RESULTS[a.mode] + (a.rule ? ', ' + a.rule : ''))),
+      el('td', { class: a.ok ? null : 'dim' }, a.detail, a.title ? el('div', { class: 'was' }, a.title) : null)))))
+      : el('p', { class: 'none card' }, 'Todavía nada.')];
+}
+async function loadActions() {
+  const r = await fetch('/api/actions').catch(() => null);
+  if (!r?.ok) return status('No se pudo leer lo que se hizo.', true);
+  actions = await r.json();
+  if (tab === 'respuesta') render();
+}
+
 function render() {
   if (!data) return;
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-  const y = $('page').scrollTop, view = { niveles: levels, plazos: terms }[tab] || (() => lists(tab));
+  const y = $('page').scrollTop, view = { niveles: levels, plazos: terms, respuesta: answers }[tab] || (() => lists(tab));
   $('page').replaceChildren(...view().filter(Boolean));
   $('page').scrollTop = y;
   if (location.protocol === 'http:' && +location.port !== data.web_port) $('to-panel').href = `http://${location.hostname}:${data.web_port}/`;
@@ -127,7 +175,7 @@ async function load() {
   data = await r.json();
   render();
 }
-function open(name) { tab = name in HELP || name === 'niveles' || name === 'plazos' ? name : 'puerto'; $('page').scrollTop = 0; render(); }
+function open(name) { tab = name in HELP || ['niveles', 'plazos', 'respuesta'].includes(name) ? name : 'puerto'; actions = null; $('page').scrollTop = 0; render(); }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.tab; });
 addEventListener('hashchange', () => open(location.hash.slice(1)));
 document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';

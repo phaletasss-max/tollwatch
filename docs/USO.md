@@ -5,7 +5,9 @@ Cómo usar TollWatch todos los días, aunque nunca hayas usado un SOC. Las captu
 - [Empezar](#empezar)
 - [Los primeros diez minutos](#los-primeros-diez-minutos)
 - [La carretera](#la-carretera)
+- [La red neuronal](#la-red-neuronal)
 - [La ficha](#la-ficha)
+- [Responder](#responder)
 - [El panel](#el-panel)
 - [Atender una alerta](#atender-una-alerta)
 - [Qué hago si…](#qué-hago-si)
@@ -69,7 +71,7 @@ Va sin equipaje lo que ya terminó o no se sabe de qué programa es.
 | Choca y llega la patrulla | Amenaza, 12 a 14 | Revisarlo dentro de la hora |
 | Explota y llega la patrulla | Crítico, 15 | Revisarlo ya |
 
-La barrera se levanta siempre: **TollWatch avisa, no bloquea.** Un choque quiere decir que lo detectó, no que lo frenó.
+La barrera se levanta siempre: un choque quiere decir que lo detectó, no que lo frenó. Para frenarlo, ver [Responder](#responder).
 
 El paisaje también informa:
 
@@ -78,6 +80,25 @@ El paisaje también informa:
 - **Cielo:** sigue la hora real. El botón «Cielo» lo deja siempre de día o de noche.
 
 «Pausar» congela la imagen, no la vigilancia. Si tu sistema tiene activado «reducir movimiento», la carretera usa menos animación.
+
+## La red neuronal
+
+![Red neuronal](neuronal.png)
+
+Es la misma información vista de otra forma. Se abre con **Ver red neuronal** y se vuelve con **Ver carretera**; el navegador recuerda la última.
+La carretera sirve para ver pasar cada cosa. Esta, para ver **quién habla con quién** y quién abrió a quién.
+
+| Qué se ve | Qué significa |
+|---|---|
+| Neurona del centro | Tu equipo. El anillo es su CPU |
+| Neuronas del medio | Programas. Más grande, más RAM; más brillo, más CPU |
+| Neuronas chicas de afuera | Los equipos con los que hablan |
+| Pulso hacia afuera o hacia el centro | Algo que sale o que entra |
+| Línea de puntos entre programas | Uno abrió al otro |
+| Color y símbolo | El resultado, igual que en la carretera. Lo sospechoso o peor lo contagia a sus fibras |
+
+Tocá una neurona para abrir su ficha: si tiene una alerta, muestra la más grave. Se ven los últimos 15 minutos y hasta 14 programas, primero los de
+mayor riesgo; el resto está en el registro. Al cerrar la alerta o marcarla como falso positivo, vuelve a su color.
 
 ## La ficha
 
@@ -91,6 +112,31 @@ Un clic en un vehículo, o en una fila del registro, abre su ficha:
 - **El otro equipo:** IP, nombre, historial y otras alertas suyas.
 
 Desde ahí se puede permitir o vigilar ese puerto, esa IP o ese script.
+
+## Responder
+
+![Responder](responder.png)
+
+En la ficha, y en cada proceso de Consumo:
+
+1. **Pausar** si tenés dudas. El programa queda congelado, no pierde nada y se puede reanudar.
+2. **Terminar** si no debería estar corriendo. Se pierde lo que no esté guardado.
+3. **Poner en cuarentena** si además no querés que vuelva a ejecutarse. El archivo sale de su carpeta y se guarda codificado. Se restaura en Configurar, Respuesta.
+
+Siempre muestra la lista de lo que va a afectar, porque también alcanza a los programas que abrió. Leela: terminar una terminal cierra todo lo que
+corre adentro.
+
+Si un botón no aparece, la ficha dice por qué: el proceso ya terminó, es de otro usuario, el sistema lo necesita, o el archivo pertenece a un programa instalado.
+
+### Que lo haga solo
+
+En **Configurar, Respuesta**. Viene en **Prueba**: no corta nada y anota qué habría terminado. Un buen orden es:
+
+1. Dejalo en Prueba unos días.
+2. Mirá la lista «Lo que se hizo». Si habría cortado algo tuyo, permití ese programa o quitá esa regla.
+3. Cuando la lista solo tenga cosas que querrías cortar, pasalo a **Real**.
+
+Tarda unos segundos, porque primero tiene que detectar: un programa rápido puede hacer daño antes. No reemplaza al antivirus.
 
 ## El panel
 
@@ -146,14 +192,14 @@ El buscador acepta texto o filtros, y se pueden combinar:
 permitila. Si no la reconocés, desconectá la red, cambiá la contraseña desde otro equipo y revisá las claves autorizadas (`~/.ssh/authorized_keys`).
 
 **…un script de Python aparece como peligroso.** La ficha muestra las líneas que lo delatan. Si lo escribiste vos, permitilo. Si no sabés de dónde
-salió, no lo vuelvas a ejecutar y mirá en «De dónde vino» quién lo abrió. Las herramientas de seguridad suelen aparecer, porque mencionan
+salió, pausalo, no lo vuelvas a ejecutar y mirá en «De dónde vino» quién lo abrió. Las herramientas de seguridad suelen aparecer, porque mencionan
 los mismos comandos que buscan.
 
 **…un programa usa mucha CPU.** En Consumo, comparalo con lo habitual. Compilar o editar un video es normal. Un programa desconocido en una carpeta temporal, no.
 
 **…hay un puerto abierto que no conozco.** En Puertos se ve qué programa lo abrió. `127.0.0.1` solo lo alcanza tu equipo; `0.0.0.0` o `::` lo puede alcanzar la red.
 
-**…hay una conexión con una dirección maliciosa.** Desconectá la red, anotá el programa y su ruta, y no borres el archivo: sirve para investigar. Pasale el antivirus.
+**…hay una conexión con una dirección maliciosa.** Pausá el programa, desconectá la red y anotá su ruta. No borres el archivo: en cuarentena sirve para investigar. Pasale el antivirus.
 
 **…hay demasiados avisos de lo mismo.** Si es siempre el mismo caso, marcalo como falso positivo. Si es un puerto, una IP o un programa tuyo, permitilo
 en Configurar. Si la regla no te sirve, bajale el nivel. Desactivarla es lo último: deja de avisar también cuando importa.
@@ -166,6 +212,7 @@ En <http://127.0.0.1:3054/config>. Se aplica al instante, sin reiniciar.
 
 - **Puertos, IPs y dominios, Programas:** «Permitir» calla los avisos por usarlos; «Avisar» crea una alerta cada vez que aparecen, con el nivel que elijas.
 - **Niveles:** cuán grave es cada regla.
+- **Respuesta:** qué hace solo, qué se cortó y los archivos en cuarentena. Ver [Responder](#que-lo-haga-solo).
 - **Plazos:** cuánto tiempo hay para atender y cuántos días se guarda el historial.
 
 | Quiero | Cómo |
@@ -193,7 +240,7 @@ Abrí el SOC con `SOC.cmd --red` o `sh soc.sh --red`. La ventana muestra una dir
 2. El navegador avisa que no conoce el certificado, porque lo crea tu equipo. Compará la huella y, si coincide, seguí. Si no coincide, no sigas.
 3. Escribí la clave.
 
-Quien tenga la clave puede ver y modificar todo. No lo uses en redes ajenas, y cambiala con `--red --nueva-clave` si se la pasaste a alguien.
+Quien tenga la clave puede ver todo y modificar las alertas y los permisos, pero no cerrar programas. No lo uses en redes ajenas, y cambiala con `--red --nueva-clave` si se la pasaste a alguien.
 
 ### No abre desde otro equipo
 
@@ -241,6 +288,7 @@ Abre también el navegador. Para que deje de arrancar, borrá ese acceso directo
 |---|---|
 | «No se pudo abrir el puerto» | Ya hay un SOC o una demo abiertos. Cerralos, o cambiá `web_port` y `road_port` en `config.json` |
 | «Sin conexión con el SOC» | Se cerró la ventana. Volvé a abrir `SOC.cmd` y la página se reconecta sola |
+| Terminé un programa y volvió | Algo lo abre de nuevo. En «De dónde vino» se ve quién: terminá ese, o ponelo en cuarentena |
 | La carretera está vacía | Si no hay conexiones nuevas, es normal. Abrí una página. Fijate también que no esté en «Pausar» |
 | «Aprendiendo» no termina | Cuenta una hora de uso de cada programa, no de reloj |
 | No hay motos | Hace falta el proxy: ver [Ver el tráfico HTTPS](#ver-el-tráfico-https) |
@@ -258,6 +306,7 @@ Abre también el navegador. Para que deje de arrancar, borrá ese acceso directo
 - **Proceso padre:** el programa que abrió a otro. Que Word abra PowerShell es raro; que lo abra el Explorador, no.
 - **Huella (SHA-256):** un número que identifica un archivo exacto. Si cambia una letra, cambia la huella.
 - **Consola inversa:** un programa que se conecta hacia afuera para que otra persona dé órdenes en tu equipo.
+- **Cuarentena:** guardar un archivo aparte, de forma que no se pueda ejecutar pero sí recuperar.
 - **Persistencia:** lo que hace un programa para volver a arrancar solo.
 - **Indicador (IoC):** una dirección o un dominio que ya se vio en ataques.
 - **MITRE ATT&CK:** el catálogo público de técnicas de ataque. Cada regla indica a cuál corresponde.

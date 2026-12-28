@@ -3,10 +3,10 @@
 **Un SOC de nivel 1 para tu propia PC, sin permisos de administrador.** Vigila conexiones, procesos, archivos, registros
 y tráfico web de un usuario, aplica reglas en formato Sigma y muestra las alertas en un panel local.
 
-*English: a local, no-admin, level-1 SOC for a single machine, with a live "highway" view of its traffic. Sigma-format rules, ATT&CK matrix,
-triage workflow. Runs on Linux, WSL + Windows, Windows and macOS. The UI and docs are in Spanish.*
+*English: a local, no-admin, level-1 SOC for a single machine, with live "neural network" and "highway" views of its traffic. Sigma-format rules,
+ATT&CK matrix, triage workflow, one-click process response. Runs on Linux, WSL + Windows, Windows and macOS. The UI and docs are in Spanish.*
 
-![Carretera](docs/carretera.png)
+![Red neuronal](docs/neuronal.png)
 
 Toma ideas de Wazuh (niveles 0–15, vigilancia de archivos), Security Onion (alertas de Suricata), Elastic Security (procesos y
 su proceso padre) y OpenSearch Security Analytics (reglas Sigma). No incluye código ni reglas de esos proyectos, y no los
@@ -24,7 +24,7 @@ reemplaza: ellos centralizan muchos equipos; esto mira uno solo, sin servidores 
 | Probar con datos inventados | `python3 tools/demo.py` |
 
 La carretera queda en <http://127.0.0.1:3054> y el panel completo en <http://127.0.0.1:8900>. Solo necesita Python 3.9 o posterior y PyYAML, que se instala en `.venv` si falta.
-Para detenerlo, Ctrl+C o cerrar la ventana. No bloquea conexiones ni termina procesos: solo observa.
+Para detenerlo, Ctrl+C o cerrar la ventana. De fábrica solo observa y avisa; [pausar, terminar o aislar](#responder) lo decidís vos.
 
 | Otra acción | Comando |
 |---|---|
@@ -35,7 +35,13 @@ Para detenerlo, Ctrl+C o cerrar la ventana. No bloquea conexiones ni termina pro
 
 En Windows, los mismos argumentos van después de `SOC.cmd`.
 
-## La carretera
+## Dos vistas en vivo
+
+Muestran lo mismo y se cambia de una a otra con un botón. El registro y la ficha son iguales en ambas.
+
+### La carretera
+
+![Carretera](docs/carretera.png)
 
 Cada vehículo es algo que vio el SOC. Los que van a la derecha salen de tu equipo, los que van a la izquierda entran, y todos cruzan el control.
 Auto: conexión. Moto: petición web. Camión: programa, archivo o inicio de sesión.
@@ -50,13 +56,42 @@ Auto: conexión. Moto: petición web. Camión: programa, archivo o inicio de ses
 
 En el techo cada uno lleva como equipaje la RAM y la CPU que usa ese programa; las valijas son rojas si se sale de lo habitual.
 
-A los choques y explosiones llega una patrulla. La barrera se levanta siempre, porque el SOC no bloquea.
+A los choques y explosiones llega una patrulla. La barrera se levanta siempre: detectar no es frenar.
 
 El paisaje también informa: el cielo sigue la hora real, el clima empeora si hubo alertas graves en los últimos 15 minutos y siguen abiertas, y el
 humo de la casa muestra la CPU en uso (negro si un programa consume fuera de lo habitual).
 
 Todo queda en el registro de abajo, y un clic muestra el detalle. El nivel lo define cada regla: si la desactivás, o marcás una alerta como falso
 positivo, ese tráfico vuelve a pasar normal. **Un choque significa detectado, no bloqueado. Y «pasó» no garantiza que sea seguro.**
+
+### La red neuronal
+
+Tu equipo está al centro. Cada programa es una neurona, y las de afuera son los equipos con los que habla. Cada movimiento es un pulso de luz: hacia
+afuera si sale, hacia el centro si entra. El tamaño es la RAM, el brillo es la CPU y una línea de puntos indica qué programa abrió a otro. Lo peligroso
+toma el color de su nivel y lo propaga por las fibras. Muestra los últimos 15 minutos, primero lo más grave.
+
+## Responder
+
+La ficha de un movimiento, de una alerta o de un proceso de Consumo tiene el bloque **Responder**:
+
+| Botón | Qué hace |
+|---|---|
+| Pausar | Congela el programa y los que abrió. Se puede reanudar |
+| Terminar | Los cierra |
+| Poner en cuarentena | Los cierra y guarda el archivo de forma que no se pueda ejecutar. Se restaura desde Configurar, Respuesta |
+
+Antes de actuar muestra a qué procesos afecta y pide confirmación. Queda anotado en el historial de la alerta.
+
+**Automático.** En Configurar, Respuesta hay tres modos:
+
+- **Apagado:** solo a mano.
+- **Prueba** (de fábrica): no corta nada; anota «habría terminado…» para que veas si se equivoca.
+- **Real:** termina el proceso apenas salta una de las reglas elegidas. Tres de fábrica: consola inversa, consola controlada por la red y cifrado masivo, en Python.
+
+Con 5 cortes en 10 minutos se frena solo. Nunca pone archivos en cuarentena por su cuenta ni toca lo que ya estaba abierto al iniciar.
+
+**Qué no hace:** sin administrador solo alcanza a los programas de tu usuario. No toca los del sistema, los que mantienen tu sesión ni a sí mismo, y no
+bloquea conexiones. Terminar un programa no quita su arranque automático: si vuelve, revisá quién lo abre. Desde otro dispositivo (`--red`) no se puede responder.
 
 ## La ficha de cada vehículo
 
@@ -67,7 +102,7 @@ Un clic en un auto, o en una alerta del panel, muestra:
 - **Tokens:** tipo, dónde estaba y una huella para reconocerlo. El valor no se guarda.
 - **El otro equipo:** IP, nombre, dirección física si es de tu red, listas de amenazas, historial y otras alertas suyas.
 
-Desde ahí se puede permitir o vigilar ese puerto, IP o script.
+Desde ahí se puede permitir o vigilar ese puerto, IP o script, y [responder](#responder).
 
 ## Scripts de Python
 
@@ -100,7 +135,7 @@ Por defecto solo se abre en la misma PC. Con `sh soc.sh --red` (o `SOC.cmd --red
 huella del certificado. Abrí esa dirección desde un equipo de la misma red, compará la huella y entrá con la clave.
 
 - El navegador avisa que no conoce el certificado porque lo crea tu propio equipo. Si la huella no coincide, no sigas.
-- `--red --nueva-clave` cambia la clave. Quien la tenga puede ver y modificar las alertas: no la uses en redes ajenas.
+- `--red --nueva-clave` cambia la clave. Quien la tenga puede ver y modificar las alertas, pero no cerrar programas: no la uses en redes ajenas.
 - Hace falta `openssl`, o un certificado propio en `tls_cert` y `tls_key`.
 - Con el SOC en WSL, el firewall de Windows suele bloquear la entrada y abrirla requiere administrador: [cómo resolverlo](docs/USO.md#desde-el-celular).
 - Sin tocar el firewall, si ya entrás por SSH al equipo: `ssh -L 3054:127.0.0.1:3054 -L 8900:127.0.0.1:8900 usuario@equipo`.
@@ -150,7 +185,7 @@ En **Configurar** (<http://127.0.0.1:3054/config>) se eligen los puertos, IPs, d
 plazos. Se aplica al instante, también a las alertas abiertas. «Avisar de todo puerto abierto que no permití» deja el SOC en modo lista blanca.
 Si dos reglas coinciden gana «avisar», y permitir una IP no anula las listas de amenazas.
 
-El SOC detecta y avisa: no bloquea conexiones ni cierra programas.
+No bloquea conexiones. Cerrar programas es aparte: ver [Responder](#responder).
 
 Para el resto, creá `config.json` junto a este archivo o en la carpeta de datos, solo con lo que quieras cambiar. Los valores por defecto están en
 [`soc_l1/config.default.json`](soc_l1/config.default.json). Ejemplo:

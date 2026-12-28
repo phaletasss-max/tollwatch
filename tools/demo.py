@@ -40,11 +40,18 @@ def discover(self):
         self.store.add_flow({**base, "proc": proc, "ptr": ptr, "start": st, "end": st + 5})
     ev = {**w.base("network_connection"), "ProcessName": "raro.exe", "Image": r"C:\Users\x\Downloads\raro.exe", "CommandLine": "raro.exe", "Initiated": "true", "Scope": "publica",
           "Remote": "203.0.113.66", "RemoteIp": "203.0.113.66", "RemotePort": 4444, "Port": 4444, "Arrow": "→", "SignatureStatus": "unsigned", "Owner": "usuario"}
+    # Un proceso inventado para la ficha. Su hora de inicio no existe: responder no alcanza a ningún programa real.
+    odd = {**NO_PROC, "name": "raro.exe", "path": ev["Image"], "cmd": "raro.exe --silencioso", "parent": "explorer.exe (4)", "owner": "usuario", "ppid": 4, "start": "1", "signer": "sin firma"}
+    child = {**odd, "name": "cmd.exe", "path": r"C:\Windows\System32\cmd.exe", "cmd": "cmd.exe /c whoami", "parent": "raro.exe (99999991)", "ppid": 99999991, "signer": "Acme"}
+    w.process(odd, 99999991, replay=True)
+    w.process(child, 99999992, replay=True)
+    self.collectors[0].procs, self.collectors[0].tracker = {99999991: odd, 99999992: child}, w
+    ev["_proc"] = odd["id"]
     for i in range(5):
         t = now - random.random() * 3400
         fid = self.store.add_flow({**base, "proc": "raro.exe", "path": ev["Image"], "raddr": "203.0.113.66", "rport": 4444, "start": t, "end": t + 3})
         d.event(ev, t, flow_id=fid)
-        d.event({**ev, "ProcessName": "svchost.exe", "Image": r"C:\Windows\System32\svchost.exe", "Initiated": "false", "Scope": "lan", "RemoteIp": "192.0.2.77", "Remote": "192.0.2.77", "LocalPort": 3389, "SignatureStatus": "valid", "RemotePort": 50100, "Arrow": "←"}, t)
+        d.event({**ev, "_proc": None, "ProcessName": "svchost.exe", "Image": r"C:\Windows\System32\svchost.exe", "Initiated": "false", "Scope": "lan", "RemoteIp": "192.0.2.77", "Remote": "192.0.2.77", "LocalPort": 3389, "SignatureStatus": "valid", "RemotePort": 50100, "Arrow": "←"}, t)
     p = lambda img, cmd, parent: d.event({**w.base("process_creation"), "Image": img, "ProcessName": img.split("\\")[-1], "CommandLine": cmd, "ParentImage": parent, "ParentName": parent.split("\\")[-1], "Owner": "usuario"}, now - random.random() * 3000)
     ps = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
     p(ps, "powershell -w hidden -ep bypass -enc " + "QUJD" * 20, r"C:\Office\WINWORD.EXE")
@@ -97,7 +104,7 @@ def discover(self):
                 p(ps, "powershell -w hidden -ep bypass -enc " + "QUJD" * 20, r"C:\Office\WINWORD.EXE")
             elif roll < .95:
                 rdp = {**base, "proc": "svchost.exe", "dir": "in", "scope": "lan", "raddr": "192.0.2.77", "lport": 3389, "rport": 50100, "start": t, "end": t + 1}
-                d.event({**ev, "ProcessName": "svchost.exe", "Image": r"C:\Windows\System32\svchost.exe", "Initiated": "false", "Scope": "lan", "RemoteIp": "192.0.2.77",
+                d.event({**ev, "_proc": None, "ProcessName": "svchost.exe", "Image": r"C:\Windows\System32\svchost.exe", "Initiated": "false", "Scope": "lan", "RemoteIp": "192.0.2.77",
                          "Remote": "192.0.2.77", "LocalPort": 3389, "SignatureStatus": "valid", "RemotePort": 50100, "Arrow": "←"}, t, flow_id=self.store.add_flow(rdp))
             else:
                 d.event({**l.base("log"), **log_event("sshd", "Accepted publickey for ana from 192.0.2.40 port 50022 ssh2")}, t)
