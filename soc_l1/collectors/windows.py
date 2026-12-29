@@ -71,7 +71,8 @@ PS_ARGS = re.compile(r"(?: +-?[\w.]{1,40})* *", re.A)  # un argumento más compl
 def ps_script(p):
     """Script que ejecuta un PowerShell, con su huella, para poder permitir ese contenido exacto. Vacío ante cualquier duda."""
     cmd = p["cmd"].replace("\t", " ")
-    m = None if re.search(r"[^\S ]|[\x00-\x1f]", cmd) else PS_FILE.match(cmd)
+    # El agente corta las órdenes en 1000 caracteres: de una más larga no se sabe cómo sigue
+    m = None if len(cmd) >= 1000 or re.search(r"[^\S ]|[\x00-\x1f]", cmd) else PS_FILE.match(cmd)
     shell = re.sub(r"^/mnt/([a-z])/", r"\1:/", (powershell() or "").replace("\\", "/"), flags=re.I).lower()
     if not m or not shell or p["path"].replace("\\", "/").lower() != shell:  # otro programa con ese nombre podría ejecutar cualquier cosa
         return {}
