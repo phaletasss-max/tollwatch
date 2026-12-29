@@ -15,15 +15,17 @@ for (let i = 0; i < 40 && !state; i++) { state = await fetch(url + '/api/state')
 if (!state?.status.sources.some(s => s.name === 'Suricata') || state.flows.some(f => f.raddr && !/^(192\.0\.2|198\.51\.100|203\.0\.113)\./.test(f.raddr))) throw new Error('Ahí no está la demo. No se graba el SOC real, porque se verían tus datos.');
 const profile = mkdtempSync(join(tmpdir(), 'corto-')), frames = join(dir, 'cuadros');
 rmSync(frames, { recursive: true, force: true }); mkdirSync(frames, { recursive: true });
-const chrome = spawn(exe, ['--headless=new', '--remote-debugging-port=9391', '--user-data-dir=' + profile, '--no-first-run', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(exe, ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + profile, '--no-first-run', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });  // por un canal interno: no abre ningún puerto
 try {
-  let page;
-  for (let i = 0; i < 60 && !page; i++) { await sleep(250); page = await fetch('http://127.0.0.1:9391/json').then(r => r.json()).then(l => l.find(t => t.type === 'page')).catch(() => null); }
-  const ws = new WebSocket(page.webSocketDebuggerUrl), wait = {};
-  await new Promise(r => ws.onopen = r);
-  let n = 0;
-  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) wait[d.id](d); };
-  const cdp = (method, params = {}) => new Promise(r => { wait[++n] = r; ws.send(JSON.stringify({ id: n, method, params })); });
+  const wait = {}, [, , , input, output] = chrome.stdio;
+  let n = 0, rest = Buffer.alloc(0), sessionId;
+  output.on('data', chunk => {  // cada mensaje termina en un byte nulo
+    rest = Buffer.concat([rest, chunk]);
+    for (let end; (end = rest.indexOf(0)) >= 0; rest = rest.subarray(end + 1)) { const d = JSON.parse(rest.subarray(0, end)); if (d.id) { wait[d.id](d); delete wait[d.id]; } }
+  });
+  const cdp = (method, params = {}) => new Promise(r => { wait[++n] = r; input.write(JSON.stringify({ id: n, method, params, sessionId }) + '\0'); });
+  const { targetId } = (await cdp('Target.createTarget', { url: 'about:blank' })).result;
+  sessionId = (await cdp('Target.attachToTarget', { targetId, flatten: true })).result.sessionId;
   const js = async expression => { const { result: r } = await cdp('Runtime.evaluate', { expression, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   await cdp('Emulation.setDeviceMetricsOverride', { width: 960, height: 540, deviceScaleFactor: 2, mobile: false });
   await cdp('Page.navigate', { url }); await sleep(2500);
@@ -31,5 +33,4 @@ try {
   console.log(await js(`escena(${readFileSync(join(dir, 'voz.json'), 'utf8')})`));
   for (let i = 0; i < Math.round(seconds * 30); i++) writeFileSync(join(frames, String(i).padStart(4, '0') + '.jpg'), Buffer.from(await js(`cuadro(${i})`), 'base64'));
   console.log(Math.round(seconds * 30), 'cuadros');
-  await cdp('Browser.close');
 } finally { chrome.kill(); await sleep(500); try { rmSync(profile, { recursive: true, force: true }); } catch {} }

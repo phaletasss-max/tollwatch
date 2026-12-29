@@ -52,7 +52,14 @@ def settings(path=ROOT / ".env"):
     return {**found, **{k: v for k, v in os.environ.items() if k.startswith("ELEVENLABS_")}}
 
 
+def check(*texts):
+    """Nada que parezca un secreto sale hacia ElevenLabs."""
+    if any(tokens.redact(text) != text for text in texts):
+        raise Failed("El texto parece contener una contraseña o un token. No se envió nada.")
+
+
 def call(key, path, body=None):
+    check((body or {}).get("text", ""))
     req = urllib.request.Request(API + path, None if body is None else json.dumps(body).encode(), {"xi-api-key": key, "Content-Type": "application/json"})
     try:
         with OPENER.open(req, timeout=300) as r:
@@ -169,8 +176,7 @@ def main(argv=None):
         todo = todo[a.solo - 1:a.solo] if a.solo > 0 else []
     if not todo or not todo[0][1]:
         raise Failed("No hay texto para narrar.")
-    if any(tokens.redact(text) != text for _, text in todo):
-        raise Failed("El texto parece contener una contraseña o un token. No se envió nada.")
+    check(*(text for _, text in todo))
     target = Path(a.salida) if a.salida else ROOT / "narracion"
     single = target.suffix.lower() == ".mp3"
     if single and len(todo) > 1:

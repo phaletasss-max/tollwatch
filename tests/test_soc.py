@@ -1098,6 +1098,8 @@ class NarrationTest(unittest.TestCase):
                     self.run_it(*args, "-o", out)
             with self.assertRaisesRegex(self.n.Failed, "402: sin creditos"):
                 self.n.speak("k", "sinsaldo", "m", "Hola")
+            with self.assertRaisesRegex(self.n.Failed, "token"):
+                self.n.speak("k", "adam1", "m", "ghp_" + "a1B2" * 9)
             with self.assertRaisesRegex(self.n.Failed, "302"):
                 self.n.speak("k", "otrolado", "m", "Hola")
             self.assertFalse(out.exists() or any("/robado" in p for p, *_ in self.seen))

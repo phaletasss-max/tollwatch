@@ -33,6 +33,7 @@ def words(alignment, tempo):
 
 
 def main(folder, text, limit=None):
+    narrar.check(text)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     raw = folder / "original.json"
