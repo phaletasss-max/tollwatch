@@ -1,6 +1,8 @@
 import base64
 import contextlib
 import hashlib
+import http.server
+import io
 import json
 import os
 import shutil
@@ -11,6 +13,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -1029,6 +1032,85 @@ class IdentityTest(Base):
             s.add_proc({"name": "a", "ai": "claude", "admin": 1})
             self.assertEqual([(r["name"], r["ai"], r["admin"]) for r in s.query("SELECT * FROM procs ORDER BY id")], [("viejo", None, None), ("a", "claude", 1)])
             s.db.close()
+
+
+class NarrationTest(unittest.TestCase):
+    """tools/narrar.py contra un servidor falso: nunca se conecta a ElevenLabs."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        self.addCleanup(sys.path.remove, str(ROOT / "tools"))
+        import narrar
+        self.n, self.seen, seen = narrar, [], []
+        self.seen = seen
+
+        class Fake(http.server.BaseHTTPRequestHandler):
+            def reply(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                seen.append((self.path, self.headers.get("xi-api-key"), json.loads(body or "null")))
+                code, out = 200, b"MP3."
+                if self.path.startswith("/v2/voices"):
+                    out = json.dumps({"voices": [{"voice_id": "x", "name": "Adamina"}, {"voice_id": "adam1", "name": "Adam - Dominant, Firm"}]}).encode()
+                elif "/sinsaldo" in self.path:
+                    code, out = 402, b'{"detail": {"message": "sin creditos"}}'
+                elif "/otrolado" in self.path:
+                    code = 302
+                self.send_response(code)
+                if code == 302:
+                    self.send_header("Location", "/robado")
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+            do_GET = do_POST = reply
+
+            def log_message(self, *a):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        for p in (unittest.mock.patch.object(narrar, "API", f"http://127.0.0.1:{srv.server_port}"), unittest.mock.patch.object(narrar, "settings", lambda: {"ELEVENLABS_API_KEY": "k"})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def run_it(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.n.main([str(a) for a in args])
+
+    def test_guion(self):
+        with temp_dir() as d:
+            Path(d, "g.md").write_text("Notas que no se leen\n\n## La detección\n\nHola **vos**.\n\n## Fin\n\nChau.\n", encoding="utf-8")
+            self.run_it(Path(d, "g.md"), "-o", d, "--probar")
+            self.assertEqual(self.seen, [])  # probar no se conecta
+            self.run_it(Path(d, "g.md"), "-o", d)
+            self.assertEqual(sorted(p.name for p in Path(d).glob("*.mp3")), ["01-la-deteccion.mp3", "02-fin.mp3"])
+            self.assertEqual([(p.split("?")[0], k, b and b["text"]) for p, k, b in self.seen], [("/v2/voices", "k", None), ("/v1/text-to-speech/adam1", "k", "Hola vos."), ("/v1/text-to-speech/adam1", "k", "Chau.")])
+            self.assertEqual(self.seen[1][2]["model_id"], "eleven_multilingual_v2")
+            count = len(self.seen)
+            self.run_it(Path(d, "g.md"), "-o", d)
+            self.assertEqual(len(self.seen), count)  # lo ya generado no se vuelve a pagar
+
+    def test_errores(self):
+        with temp_dir() as d:
+            out = Path(d, "a.mp3")
+            for args, message in ((("Hola", "--voz", "Nadie"), "Nadie"), (("mi clave es ghp_" + "a1B2" * 9,), "token"), (("no-existe.md",), "No existe")):
+                with self.subTest(args), self.assertRaisesRegex(self.n.Failed, message):
+                    self.run_it(*args, "-o", out)
+            with self.assertRaisesRegex(self.n.Failed, "402: sin creditos"):
+                self.n.speak("k", "sinsaldo", "m", "Hola")
+            with self.assertRaisesRegex(self.n.Failed, "302"):
+                self.n.speak("k", "otrolado", "m", "Hola")
+            self.assertFalse(out.exists() or any("/robado" in p for p, *_ in self.seen))
+
+    def test_texto_largo_y_env(self):
+        text = "Una frase. " * 50 + "x" * 250
+        parts = self.n.pieces(text, 100)
+        self.assertEqual(("".join(parts), max(map(len, parts)) <= 100), (text, True))
+        with temp_dir() as d, unittest.mock.patch.dict(os.environ, {"ELEVENLABS_VOICE": "Otra"}):
+            Path(d, ".env").write_text('# nota\nELEVENLABS_API_KEY = "abc"\nELEVENLABS_VOICE=Adam\nOTRA=1\n', encoding="utf-8")
+            unittest.mock.patch.stopall()
+            import importlib
+            self.assertEqual({k: v for k, v in importlib.reload(self.n).settings(Path(d, ".env")).items() if k in ("ELEVENLABS_API_KEY", "ELEVENLABS_VOICE", "OTRA")}, {"ELEVENLABS_API_KEY": "abc", "ELEVENLABS_VOICE": "Otra"})
 
 
 class ProtectedTest(Base):

@@ -11,3 +11,5 @@ dist/
 *.log
 *.pem
 .claude/
+.env
+/narracion/*.mp3

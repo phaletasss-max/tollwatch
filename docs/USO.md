@@ -290,6 +290,18 @@ descifrar tu propio tráfico. Usalo solo si lo necesitás.
 Mientras esté activo, los programas de WSL pueden fallar con errores de certificado ([por qué](#problemas-comunes)).
 Firefox usa su propia lista de certificados y puede rechazarlo. Si un sitio deja de funcionar, agregalo a `tls_passthrough`.
 
+## Narrar un video
+
+`tools/narrar.py` convierte un guion en MP3 con ElevenLabs. Es opcional y el SOC no lo usa.
+
+1. Copiá `.env.example` como `.env` y escribí tu clave en `ELEVENLABS_API_KEY`. Git ignora ese archivo.
+2. Editá `narracion/guion.md`: cada título `##` es un MP3.
+3. Mirá cuánto gasta, sin conectarse: `python3 tools/narrar.py --probar narracion/guion.md`. Sin `--probar`, lo genera en `narracion/`.
+
+`--cuenta` muestra lo que queda y `--voces`, las voces disponibles. Lo ya generado no se repite, salvo con `--forzar`.
+El texto se envía a ElevenLabs: no pongas datos privados. ElevenLabs anunció que retira sus voces predeterminadas el 31/12/2026;
+si Adam deja de funcionar, elegí otra y ponela en `ELEVENLABS_VOICE`. **Grabá siempre con `python3 tools/demo.py`**, que usa datos inventados.
+
 ## Que arranque con Windows
 
 No arranca solo. Si querés que lo haga al iniciar sesión, sin ser administrador:
