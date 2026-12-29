@@ -29,7 +29,7 @@ try {
   const js = async expression => { const { result: r } = await cdp('Runtime.evaluate', { expression, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   await cdp('Emulation.setDeviceMetricsOverride', { width: 960, height: 540, deviceScaleFactor: 2, mobile: false });
   await cdp('Page.navigate', { url }); await sleep(2500);
-  await js(readFileSync(new URL('escena.js', import.meta.url), 'utf8'));
+  for (const file of ['../../videos/claude.js', 'escena.js']) await js(readFileSync(new URL(file, import.meta.url), 'utf8'));
   console.log(await js(`escena(${readFileSync(join(dir, 'voz.json'), 'utf8')})`));
   for (let i = 0; i < Math.round(seconds * 30); i++) writeFileSync(join(frames, String(i).padStart(4, '0') + '.jpg'), Buffer.from(await js(`cuadro(${i})`), 'base64'));
   console.log(Math.round(seconds * 30), 'cuadros');

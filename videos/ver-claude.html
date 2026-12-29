@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Claude: duda, normal y susto</title>
+<style>body{margin:0;background:#5d666d}canvas{display:block;margin:auto}</style>
+<canvas id="c" width="960" height="360"></canvas>
+<script src="claude.js"></script>
+<script>
+const c = document.getElementById('c'), o = c.getContext('2d');
+requestAnimationFrame(function paint(ms) {
+  o.clearRect(0, 0, 960, 360);
+  ['duda', 'normal', 'susto'].forEach((mood, i) => {
+    claude(o, 160 + i * 320, 300, 1.4, ms / 1000, Math.abs(Math.sin(ms / 110)), mood);
+    o.fillStyle = '#fff'; o.font = '600 20px system-ui'; o.textAlign = 'center'; o.fillText(mood, 160 + i * 320, 345);
+  });
+  requestAnimationFrame(paint);
+});
+</script></html>

@@ -1,4 +1,4 @@
-// Se inyecta en la carretera de la demo. Detiene su reloj y dibuja cada cuadro a pedido: escena(voz) prepara y cuadro(i) devuelve un JPEG.
+// Se inyecta en la carretera de la demo, después de videos/claude.js. Detiene su reloj y dibuja cada cuadro a pedido: escena(voz) prepara y cuadro(i) devuelve un JPEG.
 function escena(voz) {
   const FPS = 30, out = document.createElement('canvas');
   window.requestAnimationFrame = () => 0;
@@ -26,35 +26,6 @@ function escena(voz) {
   };
   for (let i = 0; i < 7 * FPS; i++) tick();  // el video empieza con la carretera andando
   const begin = now;
-
-  /* ---------- Claude ---------- */
-  const ORANGE = '#d97757', DARK = '#b85c3e', INK = '#2a1a14';
-  const block = (x, y, w, h, c, r = 5) => { o.fillStyle = c; o.beginPath(); o.roundRect(x, y, w, h, r); o.fill(); };
-  /** De frente, con los pies en (x, y). mood: duda, normal o susto. */
-  function claude(x, y, k, t, mouth, mood) {
-    const beat = t * 2.1 % 1, up = Math.max(0, Math.sin(beat * Math.PI * 1.35)), jump = up * (mood === 'susto' ? 46 : 30);
-    const land = beat > .74 ? Math.sin((beat - .74) / .26 * Math.PI) : 0, sx = 1 + land * .13 - up * .05, sy = 1 - land * .15 + up * .07;
-    o.save(); o.translate(x, y); o.scale(k, k);
-    o.fillStyle = `rgba(0,0,0,${.34 - up * .16})`; o.beginPath(); o.ellipse(0, 2, 66 - up * 18, 9 - up * 3, 0, 0, 7); o.fill();
-    o.translate(0, -jump); o.scale(sx, sy); o.rotate(mood === 'duda' ? -.09 : Math.sin(t * 6) * .035);
-    for (const [lx, s] of [[-44, 1], [-22, -1], [12, 1], [34, -1]]) block(lx, -26 + (up ? s * 2 * up : 0), 12, 26 - up * 5, DARK, 3);
-    const wave = mood === 'susto' ? -30 - Math.sin(t * 24) * 7 : Math.sin(t * 9) * 9 - 4;
-    o.save(); o.translate(-56, -66); o.rotate(mood === 'susto' ? .7 : .1); block(-26, -8, 32, 18, ORANGE); o.restore();
-    o.save(); o.translate(56, -66 + (mood === 'duda' ? -4 : 0)); o.rotate(wave / 40); block(-6, -8, 34, 18, ORANGE);
-    block(21, -28, 7, 32, '#30383d', 3); o.fillStyle = '#8b979d'; o.beginPath(); o.arc(24.5, -32, 9, 0, 7); o.fill(); o.restore();  // micrófono
-    const body = o.createLinearGradient(0, -112, 0, -20); body.addColorStop(0, '#e58a6a'); body.addColorStop(1, ORANGE);
-    block(-60, -112, 120, 90, body, 9); block(-60, -32, 120, 10, 'rgba(0,0,0,.1)', 5);
-    const blink = t % 1.9 > 1.8, wide = mood === 'susto' ? 1.35 : 1;
-    for (const ex of [-27, 27]) {
-      if (blink) block(ex - 7, -80, 14, 3, INK, 1);
-      else { block(ex - 6 * wide, -91 - (wide - 1) * 12, 12 * wide, 22 * wide, INK, 4); block(ex - 3, -87, 5, 6, '#fff', 2); }
-    }
-    if (mood === 'duda') { o.strokeStyle = INK; o.lineWidth = 4; o.lineCap = 'round'; o.beginPath(); o.moveTo(-37, -98); o.lineTo(-19, -102); o.moveTo(18, -106); o.lineTo(37, -100); o.stroke(); }
-    const mh = 3 + mouth * (mood === 'susto' ? 21 : 15);
-    block(-11 - mouth * 3, -57, 22 + mouth * 6, mh, INK, Math.min(8, mh / 2)); if (mh > 9) block(-6, -57 + mh - 5, 12, 4, '#e2574c', 2);
-    decal(o, 'claude', 0, -124, 14);
-    o.restore();
-  }
 
   /* ---------- Subtítulos: de a una frase, con la palabra actual resaltada ---------- */
   const lines = [[]];
@@ -92,7 +63,7 @@ function escena(voz) {
     o.setTransform(2, 0, 0, 2, 0, 0);
     if (t < .35) { o.fillStyle = `rgba(255,255,255,${.5 * (1 - t / .35)})`; o.fillRect(0, 0, W, H); }
     const enter = 1 - (1 - Math.min(1, (t + .12) / .45)) ** 3;  // llega saltando desde la izquierda
-    claude(-120 + enter * 290, H - 26, 1.55, t, voz.mouth[i] || 0, t >= boom - .1 ? 'susto' : t < calmAt - .05 ? 'duda' : 'normal');
+    claude(o, -120 + enter * 290, H - 26, 1.55, t, voz.mouth[i] || 0, t >= boom - .1 ? 'susto' : t < calmAt - .05 ? 'duda' : 'normal');
     caption(t);
     o.font = '600 13px "Segoe UI",system-ui,sans-serif'; o.textAlign = 'right'; o.textBaseline = 'alphabetic';
     o.lineWidth = 3; o.strokeStyle = 'rgba(0,0,0,.6)'; o.strokeText('TollWatch · datos simulados', W - 12, H - 10); o.fillStyle = '#fff'; o.fillText('TollWatch · datos simulados', W - 12, H - 10);
