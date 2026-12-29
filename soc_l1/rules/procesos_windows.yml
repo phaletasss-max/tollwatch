@@ -6,7 +6,7 @@ logsource: {category: process_creation, product: windows}
 detection:
   img: {Image|endswith: ['\powershell.exe', '\pwsh.exe']}
   enc: {CommandLine|re|i: '\s[-/–]e(nc?|nco|ncod\w*|c)?\s+[''"]?[A-Za-z0-9+/=]{40,}'}
-  safe: {Decoded|re|i: '\A[ \t]*(Get-ChildItem|Get-Location|Get-Date|Test-Path)\b[^;&|`$(){}\[\]<>@\r\n]*(\|[ \t]*(Select-Object|Sort-Object|Measure-Object|Format-Table|Format-List|Out-Null|Out-String)\b[^;&|`$(){}\[\]<>@\r\n]*)*\Z'}  # una consulta y nada más
+  safe: {Decoded|re|i: '\A[ \t]*(Get-ChildItem|Get-Location|Get-Date|Test-Path)(?=[ \t|]|\Z)[^;&|`$(){}\[\]<>@\r\n]*(\|[ \t]*(Select-Object|Sort-Object|Measure-Object|Format-Table|Format-List|Out-Null|Out-String)(?=[ \t|]|\Z)[^;&|`$(){}\[\]<>@\r\n]*)*\Z'}  # una consulta y nada más
   remote: {Decoded|re: '\\\\|//'}
   alone: {CommandLine|re|i: '\A[^\r\n]{0,200}?(powershell|pwsh)(\.exe)?"?(\s+-(NoProfile|NoLogo|NonInteractive|nop))*\s+-e(nc?|nco|ncod\w*|c)?\s+[''"]?[A-Za-z0-9+/]+={0,2}[''"]?\s*\n'}
   condition: img and enc and not (safe and alone and not remote)
@@ -33,7 +33,7 @@ logsource: {category: process_creation, product: windows}
 detection:
   img: {Image|endswith: ['\powershell.exe', '\pwsh.exe']}
   enc: {CommandLine|re|i: '\s[-/–]e(nc?|nco|ncod\w*|c)?\s+[''"]?[A-Za-z0-9+/=]{40,}'}
-  safe: {Decoded|re|i: '\A[ \t]*(Get-ChildItem|Get-Location|Get-Date|Test-Path)\b[^;&|`$(){}\[\]<>@\r\n]*(\|[ \t]*(Select-Object|Sort-Object|Measure-Object|Format-Table|Format-List|Out-Null|Out-String)\b[^;&|`$(){}\[\]<>@\r\n]*)*\Z'}  # una consulta y nada más
+  safe: {Decoded|re|i: '\A[ \t]*(Get-ChildItem|Get-Location|Get-Date|Test-Path)(?=[ \t|]|\Z)[^;&|`$(){}\[\]<>@\r\n]*(\|[ \t]*(Select-Object|Sort-Object|Measure-Object|Format-Table|Format-List|Out-Null|Out-String)(?=[ \t|]|\Z)[^;&|`$(){}\[\]<>@\r\n]*)*\Z'}  # una consulta y nada más
   remote: {Decoded|re: '\\\\|//'}
   alone: {CommandLine|re|i: '\A[^\r\n]{0,200}?(powershell|pwsh)(\.exe)?"?(\s+-(NoProfile|NoLogo|NonInteractive|nop))*\s+-e(nc?|nco|ncod\w*|c)?\s+[''"]?[A-Za-z0-9+/]+={0,2}[''"]?\s*\n'}
   condition: img and enc and safe and alone and not remote

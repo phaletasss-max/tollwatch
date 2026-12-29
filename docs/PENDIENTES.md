@@ -53,6 +53,7 @@
 
 - [ ] Ejecutar los ataques de Atomic Red Team en una máquina virtual. Hoy solo se leen ([evaluación](EVALUACION.md)).
 - [ ] Las reglas ven los primeros 1000 caracteres de una orden: lo peligroso escrito más adelante no se reconoce, salvo que venga en Base64.
+- [ ] Muchas reglas de `tecnicas.yml` buscan dos partes a no más de unos cientos de caracteres, para no volverse lentas: separarlas con relleno las esquiva.
 - [ ] Carriles por tipo de tráfico en la carretera de verdad. Por ahora están solo en Aprender.
   Por eso no están entre las reglas que cortan solas.
 - [ ] `RED-001` avisa una vez por IP: un servicio con muchas direcciones repite el aviso. No se agrupa por nombre porque lo define el dueño de la IP.

@@ -19,8 +19,9 @@ title: Descarga canalizada a un intérprete
 id: 9c0494c2-cf3b-50c2-b7f2-8a0395ae5849
 logsource: {category: process_creation}
 detection:
-  cmd: {CommandLine|re|i: '(curl|wget|fetch)\s[^|;]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)(?![\w.])(?!\s+(?-i:-\w*[cenp]\b)|\s+-m\s+json\.tool\s*($|[;&|\"'']))|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)(?![\w.])\s+-\w[\s\S]{0,2000}?(exec|eval|\bsystem|popen|subprocess|spawn|(?<!re\.)compile|child_process|Function|__import__|importlib|runpy|pickle|marshal|getattr|`)|(ba|z)?sh\s+(-c\s+)?[\"'']?(<\(|\$\()\s*(curl|wget)'}
-  condition: cmd
+  cmd: {CommandLine|re|i: '(curl|wget|fetch)\s[^|;]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)(?![\w.])(?!\s+(?-i:-\w*[cenp]\b)|\s+-m\s+json\.tool\s*($|[;&|\"'']))|(ba|z)?sh\s+(-c\s+)?[\"'']?(<\(|\$\()\s*(curl|wget)'}
+  inline: {CommandLine|re|i: '\A(?=([\s\S]*?(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)(?![\w.])\s+-\w))\1[\s\S]*?(exec|eval|\bsystem|popen|subprocess|spawn|(?<!re\.)compile|child_process|Function|__import__|importlib|runpy|pickle|marshal|getattr|`)'}
+  condition: 1 of them
 falsepositives: [Instaladores oficiales que usan este método]
 tags: [attack.execution, attack.command-and-control, attack.t1059.004, attack.t1105]
 soc: {key: NIX-002, level: 9, title: "{ProcessName} descarga y ejecuta un script directamente"}
@@ -62,8 +63,8 @@ title: Texto Base64 decodificado hacia un intérprete
 id: 84815305-cfe5-5925-8d4a-4199a40fe051
 logsource: {category: process_creation}
 detection:
-  open: {CommandLine|re|i: 'base64\s{1,20}(-d|--decode|-D)\b|openssl\s{1,20}(enc|base64)\s'}
-  shell: {CommandLine|re|i: '\|\s{0,20}(sudo\s{1,20})?(ba|z|da|k)?sh\b'}
+  open: {CommandLine|re|i: 'base64\s+(-d|--decode|-D)\b|openssl\s+(enc|base64)\s'}
+  shell: {CommandLine|re|i: '\|\s*(sudo\s+)?(ba|z|da|k)?sh\b'}
   py: {CommandLine|contains|all: [python, b64decode, exec]}
   condition: py or (open and shell)
 tags: [attack.defense-evasion, attack.execution, attack.t1140, attack.t1027]

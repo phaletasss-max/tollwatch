@@ -87,7 +87,7 @@ logsource: {category: process_creation, product: windows}
 detection:
   copy: {CommandLine|re|i: '\b(copy|copy-item|cp|xcopy|move)\b'}
   dir: {CommandLine|contains: ['system32\', 'syswow64\', 'windows\', ComSpec]}
-  pair: {CommandLine|re|i: '(\\(cmd|powershell|cscript|wscript|rundll32|regsvr32|mshta|certutil|bitsadmin|calc|msbuild)\.exe|ComSpec)[^&|;]{0,300}\\[\w.$:{}-]{1,80}\.(exe|com|scr|dll)'}
+  pair: {CommandLine|re|i: '\A(?=([\s\S]*?(\\(cmd|powershell|cscript|wscript|rundll32|regsvr32|mshta|certutil|bitsadmin|calc|msbuild)\.exe|ComSpec)))\1[\s\S]*\\[\w.$:{}-]+\.(exe|com|scr|dll)'}
   condition: all of them
 tags: [attack.defense-evasion, attack.t1036.003]
 soc: {key: PROC-066, level: 13, title: "{ProcessName} copia un programa del sistema con otro nombre"}

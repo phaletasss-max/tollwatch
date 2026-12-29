@@ -281,8 +281,9 @@ def make_handler(soc, access=None, port=None, lock=None):
                 self.json(403, {"error": "host no permitido"})
                 return False
             if keys and not (lock and self.path in ("/proxy.pac", "/api/ingest")):  # los usa el navegador y el proxy propio, que lleva su token
-                data = self.command != "GET" or self.path.startswith("/api/")
-                if keys.session(self.headers.get("Cookie")) and (access or not data or keys.page_ok(self.headers.get("X-SOC-Page"))):
+                path = urlsplit(self.path).path
+                page = self.command == "GET" and (path in static or path in ("/favicon.ico", "/mitmproxy-ca.pem"))  # sin datos; todo lo demás pide el segundo secreto
+                if keys.session(self.headers.get("Cookie")) and (page or keys.page_ok(self.headers.get("X-SOC-Page"))):
                     return True
                 self.close_connection = True
                 if self.command == "GET" and (self.path == "/" or lock and self.path in ("/carretera", "/config", "/aprender")):
@@ -357,7 +358,7 @@ def make_handler(soc, access=None, port=None, lock=None):
                 return self.json(400, {"error": "datos inválidos"})
             if not token:
                 return self.json(401, {"error": "clave incorrecta"})
-            self.send(200, json.dumps({} if access else {"page": keys.page()}), extra=[("Set-Cookie", f"soc={token}; Path=/; HttpOnly;{' Secure;' if access else ''} SameSite=Strict")])
+            self.send(200, json.dumps({"page": keys.page()}), extra=[("Set-Cookie", f"soc={token}; Path=/; HttpOnly;{' Secure;' if access else ''} SameSite=Strict")])
 
         def do_POST(self):
             if keys and self.path == "/login" and (access or self.headers.get("Host") in allowed_hosts):
