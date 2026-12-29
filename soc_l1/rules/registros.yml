@@ -281,9 +281,8 @@ description: Un programa abierto por este usuario corre con privilegios de admin
 logsource: {category: process_creation}
 detection:
   sel: {Owner: admin}
-  helper: {ProcessName: [sudo, su, doas, pkexec, fusermount, fusermount3, unix_chkpwd, polkit-agent-helper-1, newuidmap, newgidmap, chrome-sandbox, conhost.exe]}
-  condition: sel and not helper
-falsepositives: [Instaladores y tareas de administración propias]
+  condition: sel
+falsepositives: [Instaladores y tareas de administración propias, Ayudantes del sistema como fusermount3 o conhost.exe]
 tags: [attack.privilege-escalation, attack.t1548]
 soc: {key: SIS-007, level: 3, group: [ProcessName], title: "{ProcessName} se abrió como administrador"}
 ---

@@ -942,6 +942,9 @@ class IdentityTest(Base):
         self.assertEqual([(f["ai"], f["admin"], f["program"]) for f in self.store.since("flows", 0)], [("claude", 1, "powershell.exe")])
         a = self.alerts()
         self.assertEqual((a["SIS-007"]["level"], a["SIS-007"]["count"]), (3, 1))
+        for name in ("sudo", "conhost.exe", "fusermount3"):  # el nombre no exime a nadie
+            self.assertIn("SIS-007", self.fired("process_creation", "", ProcessName=name, Image=name, Owner="admin"))
+        self.assertNotIn("SIS-007", self.fired("process_creation", "", ProcessName="sudo", Image="sudo", Owner="usuario"))
 
     def test_macos(self):
         line = "{} {} {} Tue Dec 23 10:00:00 2026 {}\n".format
