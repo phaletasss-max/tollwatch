@@ -38,6 +38,7 @@ class Detector:
         self.disabled = store.disabled_rules()
         self.policy = Policy(store)
         self.on_alert = None  # la respuesta automática se engancha acá
+        self.on_new = None  # y acá los avisos: solo alertas nuevas o reabiertas
         self.starts = defaultdict(lambda: deque(maxlen=12))
 
     def set_enabled(self, key, enabled):
@@ -143,13 +144,16 @@ class Detector:
         prefix = f"{ev['Count']} eventos. " if rule.correlation else ""
         evidence = {k: redact(str(v))[:1500] for k, v in ev.items() if k[0] != "_" and v not in ("", None)}
         fp = "|".join([rule.key, ev["_src"], *(redact(str(ev.get(g) or "")).lower() for g in group)])
-        self.store.add_alert({
+        title = redact(render(rule.template, ev))[:300]
+        fresh = self.store.add_alert({
             "fp": fp,
             "rule": rule.key, "sev": severity(level), "level": level, "src": ev["_src"], "cat": ev["_cat"], "proc_id": ev.get("_proc"),
-            "title": redact(render(rule.template, ev))[:300], "detail": redact(f"{prefix}{summary}")[:1500],
+            "title": title, "detail": redact(f"{prefix}{summary}")[:1500],
             "description": rule.description,
             "mitre": ", ".join(f"{t} {TECHNIQUES.get(t.split('.')[0], '')}".strip() for t in rule.techniques),
             "playbook": PLAYBOOKS[rule.playbook or DEFAULT.get(ev["_cat"], "LOG")],
             "evidence": json.dumps(evidence, ensure_ascii=False)}, ts, flow_id, http_id)
+        if fresh and self.on_new:
+            self.on_new({"id": fresh, "level": level, "sev": severity(level), "title": title, "src": ev["_src"]})
         if self.on_alert:
             self.on_alert(rule, ev, fp)

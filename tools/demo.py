@@ -121,5 +121,5 @@ def discover(self):
 
 
 server.Soc._discover = discover
-sys.argv = ["soc", "--sin-proxy"]
+sys.argv = ["soc", "--sin-proxy", "--sin-avisos"]
 sys.exit(server.main())

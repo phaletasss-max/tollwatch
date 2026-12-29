@@ -24,7 +24,7 @@ tr.off td { color: var(--dim); }
 .sla { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; } .sla label { display: grid; gap: 5px; } .sla input { padding: 7px 10px; }
 .none { padding: 18px; }
 .config table + .find { margin-top: 12px; }
-.modes { display: grid; gap: 8px; } .modes .switch { margin: 0; } .modes + p { margin-top: 10px; }
+.modes { display: grid; gap: 8px; } .modes .switch { margin: 0; } .modes + p, .modes + .switch { margin-top: 10px; }
 @media (max-width: 760px) {
   .config header { padding: 8px 10px 0; } .config .brand { padding: 0; } #saved { position: fixed; bottom: 12px; left: 12px; right: 12px; margin: 0; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; z-index: 5; } #saved:empty { display: none; } .config main { padding: 14px 10px 40px; }
   .add, .add.nodir { grid-template-columns: 1fr 1fr; } .add button { grid-column: 1 / -1; } .add input, .add select, .find input { font-size: 16px; }

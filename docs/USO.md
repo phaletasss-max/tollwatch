@@ -4,11 +4,13 @@ Cómo usar TollWatch todos los días, aunque nunca hayas usado un SOC. Las captu
 
 - [Empezar](#empezar)
 - [Los primeros diez minutos](#los-primeros-diez-minutos)
+- [Aprender](#aprender)
 - [La carretera](#la-carretera)
 - [La red neuronal](#la-red-neuronal)
 - [La ficha](#la-ficha)
 - [Responder](#responder)
 - [El panel](#el-panel)
+- [Avisos](#avisos)
 - [Atender una alerta](#atender-una-alerta)
 - [Qué hago si…](#qué-hago-si)
 - [Configurar](#configurar)
@@ -41,9 +43,14 @@ Si solo querés ver cómo es, `python3 tools/demo.py` lo abre con datos inventad
 1. **Mirá qué está vigilando.** Arriba, junto a «Vigilando», aparecen las fuentes activas. En Windows con WSL tienen que figurar Windows y Linux.
 2. **Mirá los ejemplos.** En la guía de la derecha, «Ver ejemplo» muestra cada resultado sin crear alertas.
 3. **Probá que detecta.** En Linux, WSL o macOS, con el SOC abierto, ejecutá `python3 tools/simulacro.py`. Corre scripts inofensivos que imitan
-   ataques y compara lo detectado con lo esperado.
+   ataques, compara lo detectado con lo esperado y cierra sus propias alertas. Con `--dejar` quedan abiertas, para practicar.
 4. **Enseñale qué es normal.** Los primeros días van a aparecer avisos de programas que usás siempre. En la ficha de cada uno podés permitirlos.
 5. **Opcional:** descargá las listas de direcciones maliciosas con `sh soc.sh --update-iocs` (o `SOC.cmd --update-iocs`) y volvé a abrir el SOC.
+
+## Aprender
+
+En la carretera, el botón **Aprender** abre ocho lecciones cortas: qué es un SOC, escaneos, fuerza bruta, archivos falsos, consolas inversas, ransomware,
+tokens y falsas alarmas. Claude cuenta cada una y al final hay una pregunta. Todo pasa dentro de la página: no se ataca ni se cambia nada en tu equipo.
 
 ## La carretera
 
@@ -178,6 +185,22 @@ El buscador acepta texto o filtros, y se pueden combinar:
 | `nivel:>=12` | Alertas altas y críticas |
 | `proc:chrome !google` | Lo de Chrome que no menciona Google |
 
+## Avisos
+
+TollWatch muestra una notificación del sistema cuando aparece una alerta de nivel 12 o más, aunque no tengas la página abierta. Si la tocás, abre la alerta.
+Las críticas quedan en pantalla hasta que las cierres. Si llegan varias juntas, sale un solo aviso con la más grave.
+
+En **Configurar, Avisos** elegís desde qué nivel avisa, si suena, y podés enviar una prueba.
+
+| Sistema | Qué usa |
+|---|---|
+| Windows, con o sin WSL | Las notificaciones de Windows. Figura como «TollWatch» en Configuración, Sistema, Notificaciones |
+| Linux | `notify-send`. Si falta: `sudo apt install libnotify-bin` |
+| macOS | El centro de notificaciones. Al tocarla no abre la alerta |
+| Android con Termux | `pkg install termux-api`, y la aplicación Termux:API |
+
+El programa tiene que estar en marcha: si cerrás su ventana, no vigila ni avisa. Para que no muestre avisos, abrilo con `--sin-avisos`.
+
 ## Atender una alerta
 
 ![Alertas](alertas.png)
@@ -276,6 +299,11 @@ predeterminado, además hay que redirigir el puerto con `netsh interface portpro
 ```sh
 ssh -L 3054:127.0.0.1:3054 -L 8900:127.0.0.1:8900 usuario@equipo
 ```
+
+### Pedir la clave también en esta PC
+
+Si varias personas usan la misma computadora con cuentas distintas, abrí el SOC con `--clave` (o poné `"local_key": true` en `config.json`). La clave aparece
+en la ventana. No protege de un programa que ya corre con tu cuenta: ese puede leer tus archivos, incluida la clave.
 
 ## Ver el tráfico HTTPS
 

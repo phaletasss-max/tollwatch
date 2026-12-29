@@ -133,15 +133,15 @@ class Store:
                             [self._next(), *map(safe, fields.values()), fid])
 
     def add_alert(self, a, ts=None, flow_id=None, http_id=None):
-        """Agrupa por huella. Un falso positivo queda silenciado; una cerrada se reabre si reaparece."""
+        """Agrupa por huella. Un falso positivo queda silenciado; una cerrada se reabre si reaparece. Devuelve su id si es nueva o se reabrió, o 0."""
         now = time.time()
         ts = ts or now
         with self.lock, self.db:
             old = self.db.execute("SELECT * FROM alerts WHERE fp=?", (a["fp"],)).fetchone()
             if old:
-                status = old["status"]
+                status, fresh = old["status"], 0
                 if status == "cerrada" and now - old["last"] > REOPEN_AFTER:
-                    status = "nueva"
+                    status, fresh = "nueva", old["id"]
                     self.db.execute("UPDATE alerts SET tier=1,opened=?,acked=NULL,closed=NULL WHERE id=?", (now, old["id"]))
                     self._log(old["id"], "Reabierta: volvió a ocurrir")
                 self.db.execute(
@@ -150,7 +150,7 @@ class Store:
                     (self._next(), max(ts, old["last"]), status, a["detail"], a["evidence"], a["level"], a["sev"], a.get("proc_id"), flow_id, http_id, old["id"]))
                 self.db.execute("INSERT INTO events VALUES(?,?,?)", (ts, old["id"], a["sev"]))
                 self._mark(old["id"], a["level"], flow_id, http_id)
-                return False
+                return fresh
             cur = self.db.execute(
                 "INSERT INTO alerts(rev,fp,rule,sev,level,title,detail,mitre,playbook,flow_id,http_id,first,last,opened,"
                 "src,description,evidence,proc_id,cat) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -160,7 +160,7 @@ class Store:
             self.db.execute("INSERT INTO events VALUES(?,?,?)", (ts, cur.lastrowid, a["sev"]))
             self._log(cur.lastrowid, "Alerta creada")
             self._mark(cur.lastrowid, a["level"], flow_id, http_id)
-            return True
+            return cur.lastrowid
 
     def _mark(self, aid, level, flow_id, http_id):
         for table, rid in (("flows", flow_id), ("http", http_id)):

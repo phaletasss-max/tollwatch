@@ -130,13 +130,6 @@ def unix_signal(pid, start, sig):
             os.close(fd)
 
 
-class Helper:
-    """El PowerShell que ejecuta una respuesta, hasta que el recolector lo ve pasar."""
-
-    def __init__(self):
-        self.who, self.ready, self.until = None, threading.Event(), time.time() + 120
-
-
 class Responder:
     def __init__(self, soc, data):
         self.soc, self.store, self.vault = soc, soc.store, Path(data) / "cuarentena"
@@ -280,27 +273,7 @@ class Responder:
 
     @staticmethod
     def _windows(c, action, targets):
-        native = os.name == "nt"
-        script = str(SCRIPT) if native else subprocess.check_output(["wslpath", "-w", str(SCRIPT)], text=True).strip()
-        args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Action", action,
-                "-Targets", ",".join(f"{pid}:{start_of(p)}" for pid, p in targets), "-Mark", secrets.token_hex(8)]
-        # El ayudante dice quién es por su propia salida: el recolector exime a ese proceso y a ninguno más, aunque copien la orden
-        helper = Helper()
-        c.helpers = {k: h for k, h in c.helpers.items() if h.until > time.time()}
-        c.helpers[" ".join(" ".join(args).split())] = helper
-        r = subprocess.Popen([powershell(), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
-                             cwd=None if native else "/mnt/c", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        limit = threading.Timer(60, r.kill)
-        limit.start()
-        try:
-            with r:
-                m = re.match(r"\ufeff?soy (\d+) (\d+)\s*$", r.stdout.readline())
-                helper.who = (int(m[1]), m[2]) if m else None
-                helper.ready.set()
-                text = r.stdout.read()
-        finally:
-            limit.cancel()
-            helper.ready.set()
+        text = c.helper(SCRIPT, ["-Action", action, "-Targets", ",".join(f"{pid}:{start_of(p)}" for pid, p in targets)])
         said = dict(re.findall(r"^(\d+) (.+?)\s*$", text, re.M))
         return {pid: said.get(str(pid), "Windows no respondió") for pid, _ in targets}
 

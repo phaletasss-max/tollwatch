@@ -1,0 +1,464 @@
+# Familias de técnicas, ajustadas con tools/medir.py contra Atomic Red Team y contra uso normal.
+title: Herramienta de Windows usada para ejecutar código ajeno
+id: 2a00f28e-b927-42df-adf9-aad1fc0becaa
+description: Programas firmados por Microsoft que ejecutan bibliotecas, scripts o instaladores de otros. Sirven para esquivar bloqueos.
+logsource: {category: process_creation, product: windows}
+detection:
+  rundll: {CommandLine|re|i: 'rundll32(\.exe)?"?\s.{0,300}(vbscript:|mshtml|RunHTMLApplication|InstallHinfSection|LaunchINFSection|SetupInfObjectInstallAction|RouteTheCall|LaunchApplication|ShellExec_RunDLL|(OpenURL|FileProtocolHandler)\s+"?(file:|\S+\.(hta|exe|js|vbs|url)|[a-z]:))'}
+  odbc: {CommandLine|re|i: 'odbcconf(\.exe)?"?\s.{0,300}(regsvr|[-/]f\s)'}
+  cmstp: {CommandLine|re|i: 'cmstp(\.exe)?"?\s.{0,300}\.inf'}
+  msi: {CommandLine|re|i: 'msiexec(\.exe)?"?\s+[-/][yz]\s'}
+  net: {CommandLine|re|i: '(installutil|regasm|regsvcs)(\.exe)?"?\s.{0,300}([-/]u\b|[-/]logfile=|\\temp\\|\\downloads\\|\\appdata\\)'}
+  proxy: {CommandLine|re|i: '(SyncAppvPublishingServer(\.exe|\.vbs)|pubprn\.vbs.{0,300}script:|mavinject(\.exe)?\s.{0,300}injectrunning|infdefaultinstall|register-cimprovider.{0,300}-path|scriptrunner.{0,300}-appvscript|pcalua(\.exe)?\s.{0,300}-a\s|forfiles(\.exe)?\s.{0,300}[-/]c\s.{0,300}(powershell|calc|cmd\s+/c)|msxsl(\.exe)?"?\s|gpscript(\.exe)?\s+/(logon|startup))'}
+  xsl: {CommandLine|re|i: 'wmic(\.exe)?"?\s.{0,300}[-/]format:\s*"?(https?:|\\\\|[^\s"]*\.xsl)'}
+  mshta: {CommandLine|re|i: 'mshta(\.exe)?"?\s+"?(about:|[^\s"]*(\\temp\\|\\downloads\\|\\appdata\\))'}
+  build: {CommandLine|re|i: 'msbuild(\.exe)?"?\s.{0,300}(\\temp\\|\\downloads\\|\\appdata\\roaming\\|\.xml\b)'}
+  image: {CommandLine|re|i: 'regsvr32(\.exe)?"?\s.{0,300}\.(jpg|jpeg|png|gif|txt|dat|tmp|sct)\b'}
+  cpl: {CommandLine|re|i: '(control(\.exe)?|Control_RunDLL)"?\s+"?[^\s"]*(\\temp\\|\\downloads\\|\\appdata\\|\\users\\public\\|\.dll)'}
+  headless: {CommandLine|re|i: 'conhost(\.exe)?"?\s+--headless\s+\S*(cmd|powershell|pwsh|curl|mshta)'}
+  condition: 1 of them
+falsepositives: [Instaladores antiguos y herramientas de administración]
+tags: [attack.defense-evasion, attack.t1218, attack.t1127]
+soc: {key: PROC-060, level: 12, title: "{ProcessName} se usa para ejecutar código ajeno"}
+---
+title: Herramienta de Windows usada para traer o sacar archivos
+id: 31576205-4af2-40f0-8639-1195a03dff62
+description: Programas que no son para descargar, pero pueden hacerlo sin llamar la atención.
+logsource: {category: process_creation, product: windows}
+detection:
+  odd: {CommandLine|re|i: '(certreq(\.exe)?"?\s.{0,300}-post\s|MpCmdRun(\.exe)?"?\s.{0,300}-DownloadFile|desktopimgdownldr.{0,300}lockscreenurl|ConfigSecurityPolicy(\.exe)?"?\s.{0,300}https?:|certoc(\.exe)?"?\s.{0,300}https?:|imewdbld.{0,300}https?:|cmdl32.{0,300}[-/]vpn|finger(\.exe)?"?\s+\S*@|PrintBrm(\.exe)?"?\s.{0,300}-[br]\s|hh(\.exe)?"?\s+https?:)'}
+  browser: {CommandLine|re|i: '(msedge|chrome|brave)(\.exe)?"?\s.{0,300}--headless.{0,300}--dump-dom\s.{0,300}https?:'}
+  extrac: {CommandLine|re|i: '(extrac32|expand|replace)(\.exe)?"?\s.{0,300}\\\\[\w.]+\\'}
+  condition: 1 of them
+falsepositives: [Pruebas automáticas con navegador]
+tags: [attack.command-and-control, attack.t1105]
+soc: {key: PROC-061, level: 11, title: "{ProcessName} transfiere archivos con una herramienta que no es para eso"}
+---
+title: Cambio en el registro para ejecutarse como administrador
+id: 32e2a133-1de3-4947-9c7c-3336f9f6742b
+description: Reemplaza qué se abre con un tipo de archivo que Windows ejecuta elevado, para saltear el aviso de administrador.
+logsource: {category: process_creation, product: windows}
+detection:
+  key: {CommandLine|re|i: '(hkcu|hkey_current_user)[:\\]+(software|environment)\\?.{0,300}(mscfile|ms-settings|exefile|\bfolder|launcher\.systemsettings|appx\w+)\\+shell\\+open\\+command'}
+  env: {CommandLine|re|i: '(hkcu|hkey_current_user)[:\\]+environment.{0,300}\bwindir\b.{0,300}(cmd|powershell|\.exe)'}
+  write: {CommandLine|re|i: '\breg(\.exe)?"?\s+add|New-Item|Set-Item'}
+  condition: (key or env) and write
+tags: [attack.privilege-escalation, attack.defense-evasion, attack.t1548.002, attack.t1112]
+soc: {key: PROC-062, level: 14, title: "{ProcessName} intenta conseguir permisos de administrador por el registro"}
+---
+title: Arranque automático agregado por comando
+id: 11b2b612-59bc-487c-a508-b7371e7aad28
+logsource: {category: process_creation, product: windows}
+detection:
+  key: {CommandLine|re|i: '(CurrentVersion\\+(Run|RunOnce|RunServices)\b|Policies\\+Explorer\\+Run\b|Winlogon\\*["'']?\s.{0,300}(Shell|Userinit|Notify)|Image File Execution Options|UserInitMprLogonScript|COR_PROFILER|Command Processor\b.{0,300}AutoRun|AppInit_DLLs|Office test\\|Outlook\\+WebView|SilentProcessExit|Active Setup\\|\\InprocServer32|Print\\+Monitors|\\+Lsa\b.{0,300}(Security Packages|Notification Packages))'}
+  write: {CommandLine|re|i: '\breg(\.exe)?"?\s+add|New-Item|Set-Item|\bsp\s'}
+  condition: all of them
+falsepositives: [Instaladores que usan la consola]
+tags: [attack.persistence, attack.privilege-escalation, attack.t1547.001, attack.t1546, attack.t1112]
+soc: {key: PROC-063, level: 11, playbook: PERS, title: "{ParentName} agregó un arranque automático por el registro"}
+---
+title: Archivo colocado donde se ejecuta solo
+id: 0b732aac-38e7-49c6-93aa-5aba3fec259e
+logsource: {category: process_creation, product: windows}
+detection:
+  copy: {CommandLine|re|i: '(copy|move|xcopy|robocopy|mv|cp|Add-Content|Set-Content|Out-File|echo)\b.{0,300}(\\Start Menu\\Programs\\Start-?up|\\XLSTART\\|\\Word\\STARTUP\\|\\Microsoft\\AddIns\\\S*\.(xlam|xla|xll|ppam|wll)|WindowsTerminal_\w+\\LocalState\\settings\.json)'}
+  profile: {CommandLine|re|i: '(Add-Content|Set-Content|Out-File)\s+(-Path\s+)?["'']?\$profile|>>?\s*\$profile'}
+  condition: 1 of them
+falsepositives: [Personalización de la consola]
+tags: [attack.persistence, attack.privilege-escalation, attack.t1547.001, attack.t1546.013]
+soc: {key: PROC-064, level: 10, playbook: PERS, title: "{ProcessName} dejó un archivo donde se ejecuta solo"}
+---
+title: Protección de Windows debilitada por el registro
+id: 7cc4e265-3b5a-40de-a829-8519b52601ee
+logsource: {category: process_creation, product: windows}
+detection:
+  value: {CommandLine|re|i: '\b(DisableTaskMgr|DisableRegistryTools|DisableCMD|EnableLUA|ConsentPromptBehaviorAdmin|LocalAccountTokenFilterPolicy|DisableAntiSpyware|DisableAntiVirus|UACDisableNotify|AntiVirusDisableNotify|FirewallDisableNotify|COMPlus_ETWEnabled|UseLogonCredential|DisableRestrictedAdmin|RunAsPPL|VBAWarnings|AccessVBOM|AuthenticationLevelOverride|fDenyTSConnections|EnableScriptBlockLogging|EnableModuleLogging|SmartScreenEnabled|EnableSmartScreen|AllowExternalDeviceSignon|DisableLockWorkstation|DisableChangePassword|NoLogOff|AmsiEnable|TamperProtection|ExcelBypassEncryptedMacroScan)\b'}
+  zone: {CommandLine|re|i: 'Internet Settings\\+ZoneMap'}
+  write: {CommandLine|re|i: '\breg(\.exe)?"?\s+(add|delete)|New-Item|Set-Item|Remove-Item'}
+  condition: (value or zone) and write
+falsepositives: [Ajustes de administración]
+tags: [attack.defense-evasion, attack.persistence, attack.t1112, attack.t1562.001]
+soc: {key: PROC-065, level: 12, playbook: AV, title: "{ProcessName} debilita una protección de Windows"}
+---
+title: Programa del sistema copiado con otro nombre
+id: 9a154100-f622-4005-b041-83fc5f452d9f
+description: Copiar la consola o un intérprete a otra carpeta con otro nombre sirve para que las defensas no lo reconozcan.
+logsource: {category: process_creation, product: windows}
+detection:
+  copy: {CommandLine|re|i: '\b(copy|copy-item|cp|xcopy|move)\b[^&|;]*((system32|syswow64|windows)\S*\\(cmd|powershell|cscript|wscript|rundll32|regsvr32|mshta|certutil|bitsadmin|calc|msbuild)\.exe|ComSpec)[^&|;]*\S*\\[\w.$:{}-]+\.(exe|com|scr|dll)'}
+  condition: copy
+tags: [attack.defense-evasion, attack.t1036.003]
+soc: {key: PROC-066, level: 13, title: "{ProcessName} copia un programa del sistema con otro nombre"}
+---
+title: Ventana falsa de contraseña en Windows
+id: e367f7d2-6833-48c4-a5ea-b6e0180c0df2
+logsource: {category: process_creation, product: windows}
+detection:
+  ask: {CommandLine|re|i: 'PromptForCredential|CredUIPromptFor'}
+  read: {CommandLine|re|i: 'GetNetworkCredential|\.Password|Out-File|Invoke-'}
+  condition: all of them
+falsepositives: [Scripts propios que piden una cuenta]
+tags: [attack.credential-access, attack.t1056.002]
+soc: {key: PROC-067, level: 12, title: "{ProcessName} pide tu contraseña con una ventana propia"}
+---
+title: Código cargado en memoria desde PowerShell
+id: 43059f09-2891-4036-a21f-92bc97169ac9
+description: Llama a funciones de Windows para ejecutar código sin guardarlo en el disco, o se mete en otro proceso.
+logsource: {category: process_creation, product: windows}
+detection:
+  api: {CommandLine|re|i: 'GetDelegateForFunctionPointer|VirtualAlloc|VirtualProtect|CreateRemoteThread|WriteProcessMemory|QueueUserAPC|NtMapViewOfSection|LoadLibraryA?\s*\(.{0,300}GetProcAddress|AmsiUtils|amsiInitFailed|AmsiScanBuffer'}
+  load: {CommandLine|re|i: '(Reflection\.Assembly\]?::Load|Assembly\]::Load)\s*\(.{0,300}(FromBase64String|DownloadData|ReadAllBytes)'}
+  text: {CommandLine|re|i: '(iex|Invoke-Expression|&\s*\(|\|\s*iex)[\s\S]{0,800}FromBase64String|FromBase64String[\s\S]{0,800}(\|\s*(iex|Invoke-Expression)|iex\s*\()'}
+  condition: 1 of them
+tags: [attack.execution, attack.defense-evasion, attack.t1059.001, attack.t1055, attack.t1027]
+soc: {key: PROC-068, level: 14, title: "{ProcessName} carga código oculto en memoria"}
+---
+title: Captura de teclado o de pantalla desde PowerShell
+id: 2b1e7357-2fa9-4b9e-9800-3aa361ffb195
+logsource: {category: process_creation, product: windows}
+detection:
+  keys: {CommandLine|re|i: 'GetAsyncKeyState|SetWindowsHookEx|GetKeyboardState|keybd_event|Get-Keystrokes'}
+  screen: {CommandLine|re|i: 'CopyFromScreen|psr(\.exe)?"?\s+.{0,300}/start'}
+  clip: {CommandLine|re|i: 'Get-Clipboard\s*\|\s*(iex|Invoke-Expression)'}
+  condition: 1 of them
+falsepositives: [Capturas de pantalla y automatizaciones propias]
+tags: [attack.collection, attack.credential-access, attack.t1056.001, attack.t1113]
+soc: {key: PROC-069, level: 10, title: "{ProcessName} captura el teclado o la pantalla"}
+---
+title: Ejecución a través de otro programa con COM
+id: 189e89cc-77d6-4344-8219-ba016328bcfd
+logsource: {category: process_creation, product: windows}
+detection:
+  com: {CommandLine|re|i: '(GetTypeFromProgID|GetTypeFromCLSID)\s*\(.{0,300}(MMC20\.Application|9BA05972|C08AFD90|ShellWindows|ShellBrowserWindow|Excel\.Application)'}
+  run: {CommandLine|re|i: 'ExecuteShellCommand|ShellExecute|DDEInitiate|RegisterXLL|\.Run\('}
+  condition: com or (run and com)
+tags: [attack.lateral-movement, attack.execution, attack.t1021.003, attack.t1059.001]
+soc: {key: PROC-070, level: 13, title: "{ProcessName} ejecuta órdenes a través de otro programa"}
+---
+title: Fecha de un archivo falsificada
+id: 4818dec3-0cb5-4cff-b6a2-884e34c361e5
+logsource: {category: process_creation}
+detection:
+  ps: {CommandLine|re|i: '\.(LastWriteTime|CreationTime|LastAccessTime)(Utc)?\s*=[^=]|\btimestomp\b'}
+  touch: {ProcessName: touch, CommandLine|re: '\s-[acm]*(t\s+(19|200)|r\s+(/bin|/usr|/etc))'}
+  condition: 1 of them
+falsepositives: [Scripts que ordenan fotos o copias]
+tags: [attack.defense-evasion, attack.t1070.006]
+soc: {key: PROC-071, level: 8, title: "{ProcessName} falsifica la fecha de un archivo"}
+---
+title: Archivos enviados afuera desde PowerShell
+id: 8db33c11-bb69-449c-a20e-0094420c680d
+logsource: {category: process_creation, product: windows}
+detection:
+  web: {CommandLine|re|i: '(Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b)[\s\S]{0,800}-Method\s+["'']?(POST|PUT)'}
+  file: {CommandLine|re|i: '-InFile\b|Get-Content|\bgc\s|ReadAllBytes'}
+  upload: {CommandLine|re|i: '\.Upload(File|Data|String)\s*\(|Send-MailMessage[\s\S]{0,800}-Attachments'}
+  icmp: {CommandLine|re|i: 'NetworkInformation\.ping[\s\S]{0,800}(Get-Content|ReadAllBytes)|DNSExfil'}
+  condition: (web and file) or upload or icmp
+falsepositives: [Scripts propios que suben archivos]
+tags: [attack.exfiltration, attack.t1048, attack.t1041]
+soc: {key: PROC-072, level: 10, title: "{ProcessName} envía archivos fuera del equipo"}
+---
+title: Contraseña escrita en una orden para entrar a otro equipo
+id: 25311a89-d18a-4cfc-9474-a3bc80c6c834
+logsource: {category: process_creation}
+detection:
+  use: {CommandLine|re|i: 'net1?(\.exe)?"?\s+use\s+\S*\s*\\\\\S+\s+\S+\s+[-/]u(ser)?:|[-/]u(ser)?:\S+\s+\S+.{0,300}\\\\'}
+  plink: {CommandLine|re|i: '(plink|pscp|psftp)(\.exe)?"?\s.{0,300}-pw\s'}
+  remote: {CommandLine|re|i: '(psexec(64)?|paexec|remcom|winexe)(\.exe)?"?\s+\\\\|(psexec|wmiexec|smbexec|atexec|dcomexec|secretsdump)\.py\s'}
+  share: {CommandLine|re|i: '(New-PSDrive|net1?(\.exe)?"?\s+use)\b.{0,300}\\\\[^\\\s]+\\(admin|c|ipc)\$'}
+  sshpass: {ProcessName: sshpass}
+  condition: 1 of them
+falsepositives: [Administración propia de otros equipos]
+tags: [attack.lateral-movement, attack.t1021.002]
+soc: {key: PROC-073, level: 11, title: "{ProcessName} entra a otro equipo con la contraseña a la vista"}
+---
+title: Búsqueda de contraseñas en Windows
+id: 81a4be45-2450-4750-9f7b-e3ae4af893d8
+logsource: {category: process_creation, product: windows}
+detection:
+  find: {CommandLine|re|i: 'findstr(\.exe)?"?\s+(/\w+\s+)*/[a-z]*s[a-z]*\s.{0,300}(pass|pwd|cpassword|secret)'}
+  gpp: {CommandLine|contains: [cpassword, 'ConvertTo-GPPPassword']}
+  reg: {CommandLine|re|i: 'reg(\.exe)?"?\s+(query|export)\s.{0,300}(SimonTatham|\\PuTTY\\|\\ORL\\WinVNC|RealVNC|\\OpenSSH\\Agent|/f\s+"?pass)'}
+  spn: {CommandLine|re|i: 'setspn(\.exe)?"?\s.{0,300}-q\s|kerberoast|KerberosRequestorSecurityToken'}
+  browser: {CommandLine|re|i: '(copy|copy-item|cp|sqlite3|esentutl)\b.{0,300}(\\Login Data|\\Web Data|cookies\.sqlite|key4\.db|logins\.json)|(CookieDB|PasswordDB)Location'}
+  keepass: {CommandLine|re|i: 'KeePass\.config\.xml|-(Include|Filter)\s+\S*\.kdbx?'}
+  sam: {CommandLine|re|i: 'HarddiskVolumeShadowCopy.{0,300}\\config\\(SAM|SYSTEM|SECURITY)|(copy|esentutl|certutil).{0,300}\\config\\(SAM|SECURITY)\b'}
+  ntlm: {CommandLine|re|i: 'rpcping(\.exe)?"?\s.{0,300}NTLM'}
+  condition: 1 of them
+falsepositives: [Revisión propia de archivos]
+tags: [attack.credential-access, attack.t1552.001, attack.t1555, attack.t1003]
+soc: {key: PROC-074, level: 12, title: "{ProcessName} busca contraseñas guardadas"}
+---
+title: Túnel hacia el equipo o conexión escondida
+id: 2c20dd2a-7158-4be2-8a3e-0f12ddd55545
+description: Permite entrar al equipo desde afuera sin abrir puertos. También lo usan personas que programan.
+logsource: {category: process_creation}
+detection:
+  name: {ProcessName|re|i: '^(ngrok|frpc|bore|localtunnel|tor|plink|gost|iodine|dnscat2?|inlets|zrok|pagekite)(\.exe)?$'}
+  args: {CommandLine|re|i: '(cloudflared(\.exe)?"?\s+(access|tunnel)|\bcode(-insiders)?(\.exe|\.cmd)?"?\s+tunnel\b|devtunnel(\.exe)?"?\s+host|\bssh(\.exe)?"?\s+(\S+\s+){0,12}-\w*[RD]\s*\S*\d+|netsh.{0,300}portproxy\s+add|\\tor(\.exe))'}
+  condition: 1 of them
+falsepositives: [Desarrollo web y acceso remoto propio]
+tags: [attack.command-and-control, attack.t1572, attack.t1090]
+soc: {key: PROC-075, level: 9, title: "{ProcessName} abre un túnel"}
+---
+title: Consulta masiva del dominio
+id: c70a6125-78c4-4701-ab07-53c71f64c923
+logsource: {category: process_creation, product: windows}
+detection:
+  ps: {CommandLine|re|i: 'adsisearcher|DirectorySearcher|Get-AD(User|Computer|Object|Group|Domain|DefaultDomain)\w*|Get-Domain(User|Computer|Group|Controller)|ds_computer|ms-Mcs-AdmPwd|LDAP://'}
+  cmd: {CommandLine|re|i: 'net1?(\.exe)?"?\s+(group|user|accounts|view|localgroup)\s.{0,300}/domain|_ldap\._tcp|dsquery|gpresult(\.exe)?"?\s.{0,300}/[zvr]|query\s+user\s+/server'}
+  condition: 1 of them
+falsepositives: [Equipos de empresa con scripts de administración]
+tags: [attack.discovery, attack.t1087.002, attack.t1018]
+soc: {key: PROC-076, level: 9, title: "{ProcessName} consulta usuarios y equipos del dominio"}
+---
+title: Un programa averigua qué defensas hay
+id: e15f4f66-6820-494d-ac1c-bd82c8518091
+logsource: {category: process_creation}
+detection:
+  proc: {CommandLine|re|i: '(Get-Process|tasklist|\bps\b)[\s\S]{0,800}(\*?virus|carbonblack|cylance|falcon|crowdstrike|sentinelone|LittleSnitch|Little\\? Snitch|osqueryd|santad|CbDefense)'}
+  wmi: {CommandLine|re|i: 'AntiVirusProduct|MSAcpi_ThermalZoneTemperature|csrutil\s+status|ioreg\b.{0,300}(Manufacturer|IOPlatform)|(dmidecode|systemd-detect-virt|SPHardwareDataType)[\s\S]{0,800}(grep|virt|vmware|qemu)'}
+  fw: {CommandLine|re|i: 'netsh(\.exe)?"?\s+advfirewall\s+(firewall\s+)?(show|dump)'}
+  condition: 1 of them
+falsepositives: [Inventario y soporte]
+tags: [attack.defense-evasion, attack.t1497.001]
+soc: {key: PROC-077, level: 8, title: "{ProcessName} averigua qué defensas tiene el equipo"}
+---
+title: Barrido de equipos o puertos por comando
+id: a1ddf2d6-5dc2-4f9d-88e7-9b10d22b399c
+logsource: {category: process_creation}
+detection:
+  sweep: {CommandLine|re|i: 'for\s+/l\s.{0,300}ping|(\d+\.\.\d+|seq\s+\d+\s+\d+)[\s\S]{0,800}(Test-Connection|Test-NetConnection|\bping\b|TcpClient|\bnc\s)|(TcpClient|BeginConnect)[\s\S]{0,800}(foreach|for\s*\()|(foreach|for\s*\()[\s\S]{0,800}(TcpClient|BeginConnect)'}
+  condition: sweep
+falsepositives: [Diagnóstico de red propio]
+tags: [attack.discovery, attack.t1018, attack.t1046]
+soc: {key: PROC-078, level: 11, playbook: SCAN, title: "{ProcessName} recorre equipos o puertos de la red"}
+---
+title: Contenido escondido detrás de otro archivo
+id: b8f56f87-ee7e-4ddd-9b75-c6d2ebfc36ab
+description: Windows permite guardar datos ocultos dentro de un archivo común (flujos alternativos).
+logsource: {category: process_creation, product: windows}
+detection:
+  ads: {CommandLine|re|i: '(>|\btype\b.{0,300}>)\s*"?[^\s">|&]+\.\w{1,5}:[\w.]+|::\$index_allocation|(Set|Add)-Content\b.{0,300}-Stream\s+(?!["'']?Zone\.Identifier)|(wmic|wscript|cscript|rundll32|mshta)\b.{0,300}\.(txt|log|dat|jpg):\w'}
+  condition: ads
+tags: [attack.defense-evasion, attack.t1564.004]
+soc: {key: PROC-079, level: 11, title: "{ProcessName} esconde datos detrás de otro archivo"}
+---
+title: Firewall de Windows abierto por comando
+id: 269eca15-003c-4215-9ac0-81baffe0f3f8
+logsource: {category: process_creation, product: windows}
+detection:
+  add: {CommandLine|re|i: 'advfirewall\s+firewall\s+add\s+rule.{0,300}(action\s*=\s*"?allow)|New-NetFirewallRule[\s\S]{0,800}Allow|firewall\s+(add|set)\s+(portopening|allowedprogram|opmode)'}
+  condition: add
+falsepositives: [Instaladores de servidores y juegos]
+tags: [attack.defense-evasion, attack.t1562.004]
+soc: {key: PROC-080, level: 10, playbook: AV, title: "{ProcessName} abre el firewall de Windows"}
+---
+title: Órdenes enviadas a otro equipo con PowerShell o WinRM
+id: 050eb186-353b-40ee-a536-a29b849e6760
+logsource: {category: process_creation, product: windows}
+detection:
+  ps: {CommandLine|re|i: 'Enable-PSRemoting|(Invoke-Command|\bicm\b|Enter-PSSession|New-PSSession)\b.{0,300}-(ComputerName|cn)\b|winrs(\.exe)?"?\s+[-/]r|Invoke-(Wmi|Cim)Method\b.{0,300}(-ComputerName|Win32_Process|Win32_Product)|mstsc(\.exe)?"?\s+/shadow'}
+  condition: ps
+falsepositives: [Administración propia]
+tags: [attack.lateral-movement, attack.t1021.006]
+soc: {key: PROC-081, level: 10, title: "{ProcessName} da órdenes a otro equipo"}
+---
+title: Orden de consola disfrazada
+id: cb6939c8-78bd-4fe2-9a67-6c221e5840cc
+description: Recorta variables o reparte la orden en pedazos para que no se reconozca.
+logsource: {category: process_creation, product: windows}
+detection:
+  cmd: {CommandLine|re|i: '%\w+:~-?\d+,-?\d+%|cmd(\.exe)?"?\s+/\w\s.{0,300}(\^\w){4,}|(set\s+\w+=\S{1,4}\s*&+\s*){4,}'}
+  arg: {CommandLine|re|i: '(powershell|pwsh)(\.exe)?["'']?\s[^|]*-e(nc|nco|ncod\w*)?\s+\$'}
+  char: {CommandLine|re|i: '(\[char\]\s*\(?\d+\)?\s*\+\s*){4,}|-join\s*\(?\s*\(?(\d+\s*,\s*){6,}|\(''\{\d\}\{\d\}'}
+  condition: 1 of them
+tags: [attack.defense-evasion, attack.execution, attack.t1027.010, attack.t1059.003]
+soc: {key: PROC-082, level: 12, title: "{ProcessName} ejecuta una orden disfrazada"}
+---
+title: Historial de órdenes borrado en PowerShell
+id: 64add393-5d39-47e1-927f-a14563c33008
+logsource: {category: process_creation, product: windows}
+detection:
+  hist: {CommandLine|re|i: '(Remove-Item|\brm\b|\bdel\b|Clear-Content)\b.{0,300}(HistorySavePath|ConsoleHost_history)|Clear-History'}
+  condition: hist
+tags: [attack.defense-evasion, attack.t1070.003]
+soc: {key: PROC-083, level: 11, title: "{ProcessName} borra el historial de órdenes"}
+---
+title: Herramienta de ataque o de robo conocida
+id: 75d8fa15-5a67-4a46-aee0-90d9eb376d90
+logsource: {category: process_creation}
+detection:
+  name: {ProcessName|re|i: '^(.{0,300}akagi\w*|petitpotam|kerbrute|nsudo\w*|snaffler|trufflesnout|phant0m|nanodump|safetykatz|sharpview|adrecon|inveigh|powercat|pwdump\w*|gsecdump|fgdump|juicypotato\w*|\w*potato|printspoofer|ncat|nc64|rustscan|remcom|advanced_ip_scanner|dirlister|lse\.sh|linenum\.sh|linpeas\.sh|pspy\w*|sharpdpapi|certify|whisker|adfind|dumpert|handlekatz|evil-winrm|kerberoast\w*|stratus|pacu)(\.exe)?$'}
+  text: {CommandLine|re|i: '[\\/ ](LinEnum|linpeas|winPEAS\w*|Akagi(32|64)?|kerbrute|rubeus|PetitPotam|evil-winrm|lazagne|mimikatz|SharpHound|Invoke-(Mimikatz|Kerberoast|BloodHound|dpsLight|ReflectivePEInjection|DNSExfiltrator)|AADInternals|Export-AADIntADFS\w*)\b'}
+  read: {ProcessName: [grep, rg, rg.exe, git, git.exe, findstr.exe, cat, less, vim, nano, code.exe]}
+  condition: (name or text) and not read
+falsepositives: [Pruebas de seguridad propias]
+tags: [attack.credential-access, attack.t1003, attack.discovery, attack.t1046]
+soc: {key: PROC-084, level: 13, title: "Herramienta de ataque: {ProcessName}"}
+---
+title: Búsqueda de claves y contraseñas en el disco
+id: 9d408a72-124a-4d37-8ad3-8d8b8da85f3b
+logsource: {category: process_creation}
+detection:
+  find: {CommandLine|re|i: 'find\s+/?\S*\s.{0,300}(id_rsa|id_ed25519|\.pem|\*\.key|\.p12|\.pfx|\.gnupg|\.npmrc|\.vault-token|\.git-credentials|credentials|msal_token_cache|\.kdbx?|terraform\.tfstate|\.travis\.yml|\.gitlab-ci\.yml|\.drone\.yml|/\.oci/|known_hosts|\.mozilla|/Firefox/|/Google/Chrome/|Safari/Bookmarks|Login Data)'}
+  whole: {CommandLine|re: 'find\s+(/|//\S*|~|\$HOME|/home|/Users)\s'}
+  grep: {CommandLine|re|i: 'grep\s+(-\w+\s+)*-?\w*r\w*\s+(-\w+\s+)*["'']?(pass|passwd|password|secret|token)\w*["'']?\s+(/|/home|/etc|~)(\s|$|;)'}
+  hist: {CommandLine|re|i: '(cat|grep|less)\s.{0,300}\.(bash|zsh|mysql|psql|python)_history.{0,300}(grep|pass|ssh|token|>)'}
+  k8s: {CommandLine|contains: '/run/secrets/kubernetes.io/serviceaccount'}
+  keychain: {CommandLine|re|i: '(ditto|cp|tar|zip|rsync)\s.{0,300}Library/(Keychains|Cookies)|Cookies\.binarycookies'}
+  condition: (find and whole) or grep or hist or k8s or keychain
+falsepositives: [Búsquedas propias]
+tags: [attack.credential-access, attack.t1552.001, attack.t1552.003, attack.t1552.004]
+soc: {key: NIX-020, level: 12, title: "{ProcessName} busca claves y contraseñas por todo el disco"}
+---
+title: Historial de la consola desactivado o vaciado
+id: f039397e-f5d5-400f-bfba-3652483a2758
+logsource: {category: process_creation}
+detection:
+  quit: {CommandLine|re: 'unset\s+HISTFILE|HISTFILE=["'']?/dev/null|HISTFILESIZE=0|HISTSIZE=0|history\s+-c\b|set\s+\+o\s+history|HISTCONTROL=ignore(space|both)|HISTIGNORE='}
+  wipe: {CommandLine|re: '>\s*["'']?(~|\$HOME|/root|/home/\w+|\$HISTFILE)\S*(_history|\$HISTFILE)?["'']?\s*($|[;&\n])'}
+  file: {CommandLine|re: '_history|HISTFILE'}
+  condition: quit or (wipe and file)
+falsepositives: [Configuración propia de la consola]
+tags: [attack.defense-evasion, attack.t1070.003, attack.t1562.003]
+soc: {key: NIX-021, level: 10, title: "{ProcessName} evita que queden guardadas las órdenes"}
+---
+title: Archivo de inicio de la consola modificado por comando
+id: 1c12865a-43fc-459c-9916-a65b8329d22b
+logsource: {category: process_creation}
+detection:
+  rc: {CommandLine|re: '(>>?|tee\s+(-a\s+)?)\s*["'']?(~|\$HOME|/home/\w+|/root|/etc)/\.?(bashrc|bash_profile|bash_login|profile|zshrc|zprofile|zshenv|shrc|kshrc|config/fish/\S+)'}
+  keys: {CommandLine|re: '(>>?|tee\s+(-a\s+)?)\s*["'']?\S*authorized_keys'}
+  python: {CommandLine|re: '(>>?|tee|cp|mv)\s.{0,300}(sitecustomize\.py|usercustomize\.py|site-packages/\S+\.pth)'}
+  timer: {CommandLine|re: 'systemd-run\s.{0,300}--on-(calendar|active|boot|startup|unit)'}
+  trap: {CommandLine|re: '\btrap\s+["''].{0,300}(nohup|curl|wget|\bsh\b|bash).{0,300}["'']\s+(EXIT|DEBUG|ERR|RETURN)'}
+  condition: 1 of them
+falsepositives: [Instaladores de herramientas de desarrollo]
+tags: [attack.persistence, attack.privilege-escalation, attack.t1546.004, attack.t1098.004, attack.t1053.006]
+soc: {key: NIX-022, level: 10, playbook: PERS, title: "{ParentName} deja algo que se ejecuta solo"}
+---
+title: Consola abierta desde un programa que no es una consola
+id: 3533a077-9c54-41fa-bca8-07348284a2c4
+logsource: {category: process_creation}
+detection:
+  gtfo: {CommandLine|re: '\b[gmn]?awk\s.{0,300}system\(["'']?\s*/bin/(ba)?sh|find\s.{0,300}-exec\s+/bin/(ba)?sh\s*(\\;|;|$)|(vim?|less|man)\s.{0,300}:!\s*/?\S*sh|perl\s.{0,300}exec\s*["'']/bin/(ba)?sh|lua\s.{0,300}os\.execute\(["'']/bin/|ruby\s.{0,300}exec\s*["'']/bin/|tar\s.{0,300}--checkpoint-action=exec|env\s+/bin/sh\s*$|expect\s.{0,300}spawn\s+/bin/'}
+  condition: gtfo
+tags: [attack.execution, attack.t1059.004]
+soc: {key: NIX-023, level: 11, title: "{ProcessName} se usa para abrir una consola"}
+---
+title: Biblioteca cargada a la fuerza en un programa
+id: 32c0618b-e60e-43c5-b307-8244c269c1e9
+logsource: {category: process_creation}
+detection:
+  preload: {CommandLine|re: '(LD_PRELOAD|LD_AUDIT|DYLD_INSERT_LIBRARIES)=["'']?(/tmp|/var/tmp|/dev/shm|/home|\.|~)'}
+  file: {CommandLine|re: '(>>?|tee)\s*(-a\s+)?/etc/ld\.so\.preload'}
+  startup: {CommandLine|contains: 'DOTNET_STARTUP_HOOKS='}
+  condition: 1 of them
+falsepositives: [Depuración de programas propios]
+tags: [attack.persistence, attack.defense-evasion, attack.t1574.006]
+soc: {key: NIX-024, level: 12, title: "{ProcessName} carga una biblioteca a la fuerza"}
+---
+title: Captura de pantalla, micrófono o portapapeles
+id: 0df7231b-23ba-4cfc-9249-e8e18879b211
+logsource: {category: process_creation}
+detection:
+  tool: {ProcessName: [screencapture, xwd, scrot, arecord, parecord]}
+  args: {CommandLine|re|i: '\bimport\s+-window\s+root|ffmpeg\s.{0,300}-f\s+(avfoundation|x11grab|alsa|pulse|gdigrab|dshow)|MacOSKeylogger|\$\(\s*(pbpaste|xclip\s+-o)'}
+  condition: 1 of them
+falsepositives: [Capturas y grabaciones propias]
+tags: [attack.collection, attack.t1113]
+soc: {key: NIX-025, level: 7, title: "{ProcessName} captura la pantalla o el sonido"}
+---
+title: Datos empaquetados y enviados a otro equipo
+id: 4cbf53ec-c6c5-4dc7-977a-1359b8d68892
+logsource: {category: process_creation}
+detection:
+  pipe: {CommandLine|re: '(tar|zip|gzip|openssl|cat|base64)\s.{0,300}\|\s*(ssh\s.{0,300}(cat|dd|tar)|nc\s|ncat\s|curl\s.{0,300}(-T|-d|--data\S*)\s*@?-)'}
+  dns: {CommandLine|re: '(for|while)\s.{0,300}(dig|nslookup|host)\s+["'']?\$\w+\.'}
+  ping: {CommandLine|re: '(xxd|od|base64)\s.{0,300}\bping\s.{0,300}-p\s'}
+  condition: 1 of them
+falsepositives: [Copias de seguridad propias]
+tags: [attack.exfiltration, attack.collection, attack.t1048, attack.t1560.001]
+soc: {key: NIX-026, level: 11, title: "{ProcessName} empaqueta datos y los envía afuera"}
+---
+title: Defensas de Linux o macOS apagadas por comando
+id: c7828cc1-1170-44cd-8155-ecd352794a79
+logsource: {category: process_creation}
+detection:
+  svc: {CommandLine|re: '(systemctl|service|chkconfig|rc-service|launchctl)\s.{0,300}(stop|disable|mask|off|unload|kill|bootout).{0,300}(auditd|falcon|cbdaemon|osqueryd|ufw|firewalld|iptables|rsyslog|syslog|fail2ban|apparmor|clamav|wazuh|santa|littlesnitch|mdatp)|(service|rc-service)\s+(auditd|falcon\S*|cbdaemon|ufw|rsyslog|syslog)\s+stop'}
+  fw: {CommandLine|re: '\b(ufw\s+disable|iptables\s+(-F|--flush|-P\s+INPUT\s+ACCEPT)|nft\s+flush\s+ruleset|setenforce\s+0|auditctl\s+(-e\s*0|-D)|pfctl\s+-d|swapoff\s+-a\s*&&)'}
+  kill: {CommandLine|re|i: '(pkill|killall|kill\s+\$\(pgrep)\s.{0,300}(falcon|osqueryd|santad|auditd|syslog|clamd|wazuh|mdatp|CbOsx)'}
+  proxy: {CommandLine|re: 'networksetup\s+-set(secure)?webproxy\s'}
+  condition: 1 of them
+falsepositives: [Administración propia]
+tags: [attack.defense-evasion, attack.t1562.001, attack.t1562.004]
+soc: {key: NIX-027, level: 12, playbook: AV, title: "{ProcessName} apaga una defensa del equipo"}
+---
+title: Archivo descargado, habilitado y ejecutado
+id: db70bdc7-cbdf-4437-865e-4a1896e19600
+logsource: {category: process_creation}
+detection:
+  run: {CommandLine|re: '(curl|wget|rsync|sftp|scp)\s[\s\S]{0,800}(;|&&|\n)\s*(sudo\s+)?chmod\s+(\+x|[0-7]*[1357][0-7]*|a\+x|u\+x)[\s\S]{0,800}(;|&&|\n)\s*(sudo\s+)?(\./|/tmp/|/var/tmp/|bash\s|sh\s)'}
+  condition: run
+falsepositives: [Instalación de programas]
+tags: [attack.command-and-control, attack.execution, attack.t1105, attack.t1059.004]
+soc: {key: NIX-028, level: 9, title: "{ProcessName} descarga un programa y lo ejecuta"}
+---
+title: Carpeta o archivo oculto en una carpeta temporal
+id: c3d22721-8ecb-4d18-a3ff-60dff3cbae4c
+logsource: {category: process_creation}
+detection:
+  hide: {CommandLine|re: '\b(mkdir|cp|mv|chmod|touch|install)\s([^;&|\n]*\s)?(/tmp|/var/tmp|/dev/shm)/\.\w(?!11-unix|CE-unix)'}
+  flag: {CommandLine|re: '\bchflags\s+(-R\s+)?hidden|SetFile\s+-a\s+V|mkdir\s.{0,300}["''].{0,300}\s["'']|mkdir\s.{0,300}\.\.\.'}
+  condition: 1 of them
+falsepositives: [Programas que guardan ahí sus bloqueos]
+tags: [attack.defense-evasion, attack.t1564.001]
+soc: {key: NIX-029, level: 8, title: "{ProcessName} oculta algo en una carpeta temporal"}
+---
+title: Destrucción o cifrado de datos por comando
+id: f444000a-a5bb-44c4-a0e9-bb99df67c434
+logsource: {category: process_creation}
+detection:
+  disk: {CommandLine|re: '\bdd\s.{0,300}of=(/dev/(sd|nvme|vd|disk)|/var/log/)|\b(mkfs\S*|wipefs|shred)\s.{0,300}(/dev/(sd|nvme|vd)|/var/log|/home)|\brm\s+(-\w+\s+)+(--no-preserve-root\s+)?(/|/home|/etc|~)\s*($|;)'}
+  log: {CommandLine|re: '(cat\s+/dev/null|:|echo\s+["'']{2})?\s*>\s*/var/(log|mail|spool/mail)/'}
+  crypt: {CommandLine|re: '\bccencrypt\b|(gpg|openssl\s+enc|7z\s+a\s+.{0,300}-p\S+)\s[\s\S]{0,800}(&&|;|\n)\s*(rm|shred)\s'}
+  win: {CommandLine|re|i: '\bcipher(\.exe)?"?\s+/w|format(\.com)?"?\s+[a-z]:\s*/|Clear-Disk|Format-Volume|sdelete'}
+  condition: 1 of them
+falsepositives: [Mantenimiento propio]
+tags: [attack.impact, attack.t1485, attack.t1486]
+soc: {key: NIX-030, level: 13, title: "{ProcessName} destruye o cifra datos"}
+---
+title: Lectura de cuentas y reglas de contraseñas
+id: 79f64713-6f8b-4e81-b2fa-4026991b2774
+logsource: {category: process_creation}
+detection:
+  read: {ProcessName: [cat, grep, egrep, less, more, head, tail, cp, getent, lastlog, awk, cut]}
+  file: {CommandLine|re: '/etc/(passwd|sudoers|security/|pam\.d/|login\.defs|group)\b|^(\S*/)?lastlog'}
+  condition: all of them
+falsepositives: [Administración y scripts de inicio]
+tags: [attack.discovery, attack.t1087.001]
+soc: {key: NIX-031, level: 5, title: "{ProcessName} lee las cuentas del equipo"}
+---
+title: Comando de reconocimiento en Linux o macOS (base para correlaciones)
+id: 5b88f1d1-cfa7-4214-86b0-1ac97f7e1254
+name: reconocimiento_unix
+logsource: {category: process_creation}
+detection:
+  img: {ProcessName: [whoami, id, uname, hostname, ifconfig, arp, netstat, ss, who, w, users, last, lastlog, lsof, groups, dmidecode, findmnt, lsmod, kldstat, kextstat, lsblk, sw_vers, system_profiler, ioreg, route, lscpu, sysctl, getent]}
+  condition: img
+soc: {key: NIX-032, level: 0}
+---
+title: Ráfaga de comandos de reconocimiento en Linux o macOS
+id: 6d424fb8-9951-407c-a20a-935fa87c8727
+description: Muchas herramientas de información del sistema en pocos minutos, como hace un intruso al llegar.
+correlation:
+  type: value_count
+  rules: [reconocimiento_unix]
+  group-by: [Owner]
+  timespan: 5m
+  condition: {gte: 8, field: ProcessName}
+falsepositives: [Asistentes de programación que revisan el equipo]
+tags: [attack.discovery, attack.t1033, attack.t1087]
+soc: {key: NIX-033, level: 9, group: [Owner], title: "Reconocimiento del equipo: {Count} herramientas distintas en 5 min"}

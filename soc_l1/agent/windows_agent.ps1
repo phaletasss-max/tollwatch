@@ -207,7 +207,7 @@ $images = @{}; $boot = $true
 function Update-Processes([int[]]$ids) {
     $new = @([SocNet]::NewProcs($ids) | ForEach-Object { $p = $_.Split('|', 6); [pscustomobject]@{ Id = [int]$p[0]; Mine = $p[1] -eq '1'; Start = $p[2]; Closed = $p[3] -eq '1'; Elevated = $p[3] -eq '2'; Up = [int]$p[4]; Path = $p[5] } } | Sort-Object { [long]$_.Start })
     if (-not $new.Count) { return }
-    $details = @{}
+    $details = @{}; $whole = @{}
     $mine = @($new | Where-Object Mine)
     if ($mine.Count) {
         $query = @{ ClassName = 'Win32_Process'; Property = 'ProcessId', 'ParentProcessId', 'CommandLine' }
@@ -216,8 +216,8 @@ function Update-Processes([int[]]$ids) {
     }
     foreach ($p in $new) {
         $cmd = [string]$details[$p.Id].CommandLine
-        if ($cmd.Length -gt 1000) { $cmd = $cmd.Substring(0, 1000) }
-        $images[$p.Id] = @{ path = $p.Path; cmd = $cmd }
+        $long = ''; if ($cmd.Length -gt 1000) { if ($cmd.Length -lt 16000) { $long = $cmd }; $cmd = $cmd.Substring(0, 1000) }
+        $images[$p.Id] = @{ path = $p.Path; cmd = $cmd }; $whole[$p.Id] = $long
     }
     foreach ($p in $new) {
         $name = ''; $parent = ''; $ppid = 0; $up = $null
@@ -229,7 +229,7 @@ function Update-Processes([int[]]$ids) {
         elseif ($p.Closed) { $ppid = $p.Up; $up = $images[$ppid]; if ($up -and $up.path) { $parent = "$([IO.Path]::GetFileName($up.path)) ($ppid)" } }
         $sig = ''
         if ($p.Mine -or $p.Closed) { $sig = Get-Signature $p.Path }
-        Send-Event @{ t = 'proc'; pid = $p.Id; start = $p.Start; ppid = $ppid; name = $name; path = $p.Path; mine = $p.Mine; closed = $p.Closed; elevated = $p.Elevated; cmd = $images[$p.Id].cmd
+        Send-Event @{ t = 'proc'; pid = $p.Id; start = $p.Start; ppid = $ppid; name = $name; path = $p.Path; mine = $p.Mine; closed = $p.Closed; elevated = $p.Elevated; cmd = $images[$p.Id].cmd; long = $whole[$p.Id]
             parent = $parent; parent_path = [string]$up.path; parent_cmd = [string]$up.cmd; signer = $sig; boot = $script:boot }
     }
     $script:boot = $false

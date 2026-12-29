@@ -153,6 +153,24 @@ function answers() {
       el('td', { class: a.ok ? null : 'dim' }, a.detail, a.title ? el('div', { class: 'was' }, a.title) : null)))))
       : el('p', { class: 'none card' }, 'Todavía nada.')];
 }
+const FROM = { 15: ['Solo lo crítico', 'Nivel 15: lo que en la carretera explota.'], 12: ['Lo crítico y las amenazas', 'Desde nivel 12: también lo que choca.'], 7: ['También lo sospechoso', 'Desde nivel 7. Puede avisar seguido.'] };
+function notices() {
+  const n = data.policy.notify, last = data.notified, result = el('p', { role: 'status', class: last && !last.ok ? 'bad' : '' }, last ? `Último aviso, ${when(last.ts)}: ${last.detail}` : 'Todavía no se envió ninguno.');
+  const test = el('button', { onclick: async () => {
+    test.disabled = true; result.className = ''; result.textContent = 'Enviando…';
+    try { data.notified = await send('/api/notify/test', {}); render(); } catch (e) { result.className = 'bad'; result.textContent = e.message; test.disabled = false; }
+  } }, 'Enviar una prueba');
+  return [el('h1', {}, 'Avisos'), el('p', {}, 'Una notificación del sistema cuando aparece algo grave, aunque no tengas TollWatch abierto en el navegador. El programa sí tiene que estar en marcha.'),
+    el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: n.on, onchange: e => attempt(p => { p.notify.on = e.target.checked; }) }),
+      el('span', {}, el('b', {}, 'Avisar con notificaciones'), el('small', {}, 'Avisa una vez por alerta nueva. Si llegan varias juntas, manda un solo aviso con la más grave.'))),
+    el('h2', {}, 'Qué avisa'),
+    el('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Desde qué nivel avisa' }, ...[15, 12, 7].map(k => el('label', { class: 'switch' },
+      el('input', { type: 'radio', name: 'from', checked: n.level === k, disabled: !n.on, onchange: () => attempt(p => { p.notify.level = k; }) }), el('span', {}, el('b', {}, FROM[k][0]), el('small', {}, FROM[k][1]))))),
+    el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: n.sound, disabled: !n.on, onchange: e => attempt(p => { p.notify.sound = e.target.checked; }) }),
+      el('span', {}, el('b', {}, 'Con sonido'), el('small', {}, 'En Windows. En los demás sistemas lo decide el propio sistema.'))),
+    el('h2', {}, 'Probar'), el('div', { class: 'find' }, test), result,
+    el('p', {}, 'El aviso muestra el título de la alerta, así que cualquiera que vea la pantalla puede leerlo. Si activaste «No molestar», Windows lo guarda sin mostrarlo.')];
+}
 async function loadActions() {
   const r = await fetch('/api/actions').catch(() => null);
   if (!r?.ok) return status('No se pudo leer lo que se hizo.', true);
@@ -163,7 +181,7 @@ async function loadActions() {
 function render() {
   if (!data) return;
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-  const y = $('page').scrollTop, view = { niveles: levels, plazos: terms, respuesta: answers }[tab] || (() => lists(tab));
+  const y = $('page').scrollTop, view = { niveles: levels, plazos: terms, respuesta: answers, avisos: notices }[tab] || (() => lists(tab));
   $('page').replaceChildren(...view().filter(Boolean));
   $('page').scrollTop = y;
   if (location.protocol === 'http:' && +location.port !== data.web_port) $('to-panel').href = `http://${location.hostname}:${data.web_port}/`;
@@ -175,7 +193,7 @@ async function load() {
   data = await r.json();
   render();
 }
-function open(name) { tab = name in HELP || ['niveles', 'plazos', 'respuesta'].includes(name) ? name : 'puerto'; actions = null; $('page').scrollTop = 0; render(); }
+function open(name) { tab = name in HELP || ['niveles', 'plazos', 'respuesta', 'avisos'].includes(name) ? name : 'puerto'; actions = null; $('page').scrollTop = 0; render(); }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.tab; });
 addEventListener('hashchange', () => open(location.hash.slice(1)));
 document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';

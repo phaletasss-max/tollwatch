@@ -9,7 +9,8 @@ DIRS = {"todas": None, "escucha": "listening_port", "entra": "false", "sale": "t
 AUTO_MODES = ("apagado", "prueba", "real")
 # Solo reglas que casi no se equivocan: miran lo que hace el código o el proceso, no palabras sueltas en un comando
 AUTO = {"mode": "prueba", "rules": ["PY-001", "PY-007", "PY-021"]}
-EMPTY = {"levels": {}, "lists": [], "strict_ports": False, "sla_minutes": {}, "retention_days": None, "auto": AUTO}
+NOTIFY = {"on": True, "level": 12, "sound": True}  # desde qué nivel avisa el sistema
+EMPTY = {"levels": {}, "lists": [], "strict_ports": False, "sla_minutes": {}, "retention_days": None, "auto": AUTO, "notify": NOTIFY}
 PORT_FIELDS = {"LocalPort", "RemotePort"}
 ALWAYS = {"ioc_ip", "ioc_http", "politica"}  # una lista de amenazas pesa más que un permiso
 
@@ -59,7 +60,10 @@ def validate(d):
     auto = {**AUTO, **(d.get("auto") or {})}
     if auto["mode"] not in AUTO_MODES or not isinstance(auto["rules"], list) or len(auto["rules"]) > 500:
         raise ValueError("respuesta automática inválida")
-    return {"auto": {"mode": auto["mode"], "rules": sorted({str(k)[:80] for k in auto["rules"]})}, "levels": levels, "lists": list(lists.values()), "strict_ports": bool(d.get("strict_ports")), "sla_minutes": sla,
+    notify = {**NOTIFY, **(d.get("notify") or {})}
+    if notify["level"] not in (7, 12, 15):
+        raise ValueError("nivel de aviso inválido")
+    return {"notify": {"on": bool(notify["on"]), "level": notify["level"], "sound": bool(notify["sound"])}, "auto": {"mode": auto["mode"], "rules": sorted({str(k)[:80] for k in auto["rules"]})}, "levels": levels, "lists": list(lists.values()), "strict_ports": bool(d.get("strict_ports")), "sla_minutes": sla,
             "retention_days": None if days is None else int(days)}
 
 

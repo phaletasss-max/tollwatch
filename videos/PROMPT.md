@@ -16,7 +16,7 @@ Antes de empezar lee videos/LEEME.md, tools/corto/final.js y narracion/video-fin
    y el texto exacto de cada escena. Muéstramelo y espera mi aprobación antes de generar la voz.
 2. El guion cuenta una sola historia. Los primeros 5 segundos son un gancho: una pregunta corta y algo que pasa en pantalla.
    Frases cortas, español neutro, sin jerga. Si aparece un término técnico, explícalo en la misma frase.
-3. Usa el personaje de videos/claude.js sin rediseñarlo: salta todo el tiempo, mueve la boca con la voz
+3. Usa el personaje de soc_l1/web/claude.js sin rediseñarlo: salta todo el tiempo, mueve la boca con la voz
    y cambia de gesto (duda, normal, susto) según lo que dice.
 4. Usa la voz con los valores exactos de videos/LEEME.md. La clave está en .env: no la muestres ni la copies.
    Reutiliza los audios que ya existan con el mismo texto y dime cuántos caracteres vas a gastar.

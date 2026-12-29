@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from .. import scripts, tokens
+from ..decode import decoded
 from ..net import scope_of
 from ..usage import Usage
 
@@ -159,11 +160,15 @@ class Tracker:
             except Exception as e:  # un script armado para romper el análisis no puede ocultar el proceso: avisa PY-019
                 report = scripts.failed(argv, e)
         found = tokens.find(p["cmd"], "línea de comandos") + p.pop("env_tokens", []) + (report["tokens"] if report else [])
+        inside = tokens.redact(decoded(p.pop("full", p["cmd"])))
         p["cmd"] = tokens.redact(p["cmd"])[:1000]  # a la base no llega ningún valor secreto
         p["parent_cmd"] = tokens.redact(p["parent_cmd"])[:1000]
         p["id"] = self.store.add_proc({**p, "src": self.src, "pid": pid, "ts": time.time(), "tokens": json.dumps(tokens.safe(found), ensure_ascii=False),
                                        "script": json.dumps(tokens.safe(report), ensure_ascii=False) if report else None})
-        self.detector.event({**self.base("process_creation"), **process_fields(p, pid), **p.get("shown", {})}, replay=replay)
+        ev = {**self.base("process_creation"), **process_fields(p, pid), **p.get("shown", {})}
+        if inside:  # las reglas leen también lo que venía codificado
+            ev.update(Decoded=inside, CommandLine=f"{p['cmd']}\n{inside}")
+        self.detector.event(ev, replay=replay)
         if report:
             self.detector.event(self.script_event(p, pid, report), replay=replay)
 

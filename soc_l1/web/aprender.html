@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TollWatch: aprender</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/aprender.css">
+</head>
+<body class="learn">
+<header>
+  <strong class="brand">TollWatch <span>aprender</span></strong>
+  <span id="score"></span>
+  <a class="btn" href="/carretera">Carretera</a>
+</header>
+<main>
+  <p class="note">Simulación: nada de esto pasa en tu equipo.</p>
+  <canvas id="scene" role="img" aria-label="Carretera de ejemplo con cuatro carriles. El texto de abajo cuenta lo mismo."></canvas>
+  <div class="host"><canvas id="claude" aria-hidden="true"></canvas><section id="talk" aria-live="polite"></section></div>
+  <nav id="list" aria-label="Lecciones"></nav>
+</main>
+<script src="/claude.js"></script>
+<script src="/aprender.js"></script>
+</body>
+</html>

@@ -71,3 +71,11 @@ La regla base deja de alertar sola, salvo que la correlación tenga `generate: t
 
 Muchas reglas públicas de Sigma dependen de datos que solo da Sysmon o un administrador, como los hashes o `OriginalFileName`: cargan, pero esas partes
 nunca coinciden. Revisá también su licencia (DRL) antes de redistribuirlas.
+
+## Medir si una regla sirve
+
+`python3 tools/medir.py atomic-red-team/atomics` lee los ataques de [Atomic Red Team](https://github.com/redcanaryco/atomic-red-team) sin ejecutarlos y dice
+qué porcentaje reconocen las reglas. Con `--faltan` muestra los que se escapan de la mitad de práctica; el número que vale es el de control. El antivirus puede
+bloquear algunos de esos archivos: es normal, no lo desactives.
+
+El campo `Decoded` trae el texto de una orden que venía en Base64, si se pudo leer entera. También se agrega a `CommandLine`.

@@ -3,7 +3,7 @@
 | Archivo | Para qué sirve |
 |---|---|
 | `PROMPT.md` | El pedido listo para copiar y completar |
-| `claude.js` | El personaje. Funciona en cualquier página con un canvas |
+| `../soc_l1/web/claude.js` | El personaje. Funciona en cualquier página con un canvas |
 | `ver-claude.html` | Abrilo con doble clic para ver los tres gestos |
 | `../tools/corto/voz.py` | Genera la voz y el tiempo de cada palabra |
 | `../tools/corto/escena.js` | La escena del corto: tráfico, ataque, subtítulos y cámara |

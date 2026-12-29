@@ -1,4 +1,4 @@
-// Escena de narracion/video-final. Se inyecta en la carretera de la demo, después de videos/claude.js.
+// Escena de narracion/video-final. Se inyecta en la carretera de la demo, después de soc_l1/web/claude.js.
 // escena(linea, fotos, marcas) prepara; cuadro(i) devuelve un JPEG. linea: lo que deja voces.py. fotos y marcas: lo que deja capturas.mjs.
 async function escena(linea, fotos, marcas) {
   const FPS = 30, HOT = '#ffd166', ORANGE = '#d97757', FONT = '"Segoe UI",system-ui,sans-serif', out = document.createElement('canvas'), fixed = Date.now();

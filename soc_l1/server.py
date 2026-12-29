@@ -16,12 +16,13 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import __version__, forensics
-from .access import Access, TlsServer, lan_ip
+from .access import Access, Keyring, TlsServer, lan_ip
 from .collectors import files, logs, unix, windows
 from .collectors.base import Tracker
 from .detector import Detector
 from .mitre import TECHNIQUES, pairs
 from .net import Iocs, ReverseDns
+from .notify import Notifier
 from .policy import validate
 from .response import Refused, Responder
 from .sigma import RuleSet, severity
@@ -45,7 +46,9 @@ STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/carretera": ("road.html", "text/html"), "/road.js": ("road.js", "text/javascript"), "/road.css": ("road.css", "text/css"),
           "/forensics.js": ("forensics.js", "text/javascript"), "/config": ("config.html", "text/html"),
           "/config.js": ("config.js", "text/javascript"), "/config.css": ("config.css", "text/css"),
-          "/neural.js": ("neural.js", "text/javascript"), "/logos.js": ("logos.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+          "/neural.js": ("neural.js", "text/javascript"), "/logos.js": ("logos.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+          "/aprender": ("aprender.html", "text/html"), "/aprender.js": ("aprender.js", "text/javascript"), "/aprender.css": ("aprender.css", "text/css"),
+          "/claude.js": ("claude.js", "text/javascript")}
 PUBLIC = {"/login": ("login.html", "text/html"), "/login.js": ("login.js", "text/javascript"), "/style.css": STATIC["/style.css"]}
 SLA_MINUTES = {"critica": 15, "alta": 60, "media": 480, "baja": 1440}
 FEEDS = {"feodo": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
@@ -91,7 +94,7 @@ def linux_name():
 
 
 class Soc:
-    def __init__(self, cfg, use_proxy=True):
+    def __init__(self, cfg, use_proxy=True, notify=True):
         self.cfg, self.use_proxy = cfg, use_proxy
         self.boot, self.token = secrets.token_hex(8), secrets.token_hex(24)
         self.store = Store(DATA / "soc.db")
@@ -105,7 +108,7 @@ class Soc:
         self.trackers, self.collectors, self.win = [], [], None
         self.proxy, self.last_http, self.stopped = None, 0, False
         self._discover()
-        self.responder = Responder(self, DATA)
+        self.responder, self.notifier = Responder(self, DATA), Notifier(self, notify)
 
     def _apply_settings(self):
         p = self.detector.policy.data
@@ -131,7 +134,7 @@ class Soc:
         rules = [r for r in self.rule_list()["rules"] if r["level"]]
         return {"policy": policy.data, "ports": sorted(ports.values(), key=lambda p: p["port"]), "web_port": self.cfg["web_port"], "sla": self.cfg["sla_minutes"],
                 "retention_days": self.cfg["retention_days"], "strict_level": next((r["level"] for r in rules if r["key"] == "POL-002"), 8),
-                "rules": sorted(rules, key=lambda r: r["key"])}
+                "rules": sorted(rules, key=lambda r: r["key"]), "notified": self.notifier.last}
 
     def _tracker(self, src, product, hosts=None):
         t = Tracker(src, product, self.store, self.detector, hosts, self.ptr)
@@ -237,8 +240,9 @@ class Soc:
                        "iocs": len(self.iocs), "rules": len(self.rules.rules), "load": [x for t in self.trackers for x in [t.usage.load()] if x], "odd_usage": sum(t.usage.odd() for t in self.trackers), "sla": self.cfg["sla_minutes"]}}
 
 
-def make_handler(soc, access=None, port=None):
-    """access: exige sesión, para el servidor que atiende a otros dispositivos."""
+def make_handler(soc, access=None, port=None, lock=None):
+    """access: exige sesión, para el servidor que atiende a otros dispositivos. lock: pide la clave también en este equipo."""
+    keys = access or lock
     static = {**STATIC, "/": STATIC["/carretera"]} if port else STATIC  # la carretera tiene su propio puerto
     port = port or soc.cfg["web_port"]
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -272,24 +276,24 @@ def make_handler(soc, access=None, port=None):
             self.send(code, json.dumps(obj, ensure_ascii=False))
 
         def allowed(self):
-            if access:
-                if access.session(self.headers.get("Cookie")):
+            if not access and self.headers.get("Host") not in allowed_hosts:  # frena DNS rebinding
+                self.close_connection = True
+                self.json(403, {"error": "host no permitido"})
+                return False
+            if keys and not (lock and self.path in ("/proxy.pac", "/api/ingest")):  # los usa el navegador y el proxy propio, que lleva su token
+                if keys.session(self.headers.get("Cookie")):
                     return True
                 self.close_connection = True
-                if self.command == "GET" and self.path == "/":
+                if self.command == "GET" and (self.path == "/" or lock and self.path in ("/carretera", "/config", "/aprender")):
                     self.send(303, b"", "text/plain", [("Location", "/login")])
                 else:
                     self.json(401, {"error": "hace falta iniciar sesión"})
                 return False
-            if self.headers.get("Host") in allowed_hosts:  # frena DNS rebinding
-                return True
-            self.close_connection = True
-            self.json(403, {"error": "host no permitido"})
-            return False
+            return True
 
         def do_GET(self):
             url = urlsplit(self.path)
-            if access and url.path in PUBLIC:
+            if keys and url.path in PUBLIC and (access or self.headers.get("Host") in allowed_hosts):
                 name, ctype = PUBLIC[url.path]
                 return self.send(200, (PKG / "web" / name).read_bytes(), ctype)
             if not self.allowed():
@@ -347,15 +351,15 @@ def make_handler(soc, access=None, port=None):
             if self.headers.get("X-SOC") != "1" or not size.isdecimal() or int(size) > 1000:
                 return self.json(403, {"error": "pedido inválido"})
             try:
-                token = access.login(json.loads(self.rfile.read(int(size)))["key"])
+                token = keys.login(json.loads(self.rfile.read(int(size)))["key"])
             except (ValueError, KeyError, TypeError):
                 return self.json(400, {"error": "datos inválidos"})
             if not token:
                 return self.json(401, {"error": "clave incorrecta"})
-            self.send(200, "{}", extra=[("Set-Cookie", f"soc={token}; Path=/; HttpOnly; Secure; SameSite=Strict")])
+            self.send(200, "{}", extra=[("Set-Cookie", f"soc={token}; Path=/; HttpOnly;{' Secure;' if access else ''} SameSite=Strict")])
 
         def do_POST(self):
-            if access and self.path == "/login":
+            if keys and self.path == "/login" and (access or self.headers.get("Host") in allowed_hosts):
                 return self.login()
             if not self.allowed():
                 return
@@ -374,13 +378,15 @@ def make_handler(soc, access=None, port=None):
                 # Cabecera propia: otra página web no puede enviarla sin CORS.
                 if self.headers.get("X-SOC") != "1":
                     return self.json(403, {"error": "origen no permitido"})
-                if self.path == "/logout" and access:
-                    access.logout(access.session(self.headers.get("Cookie")))
+                if self.path == "/logout" and keys:
+                    keys.logout(keys.session(self.headers.get("Cookie")))
                     return self.json(200, {"ok": True})
                 if self.path == "/api/alert":
                     d = json.loads(body)
                     row = soc.store.triage(int(d["id"]), d["status"], d.get("note", ""), d.get("tier"))
                     return self.json(200 if row else 404, row)
+                if self.path == "/api/notify/test":
+                    return self.json(403, {"error": "la prueba solo se hace desde el propio equipo"}) if access else self.json(200, soc.notifier.test())
                 if self.path in ("/api/respond", "/api/restore"):
                     if access:
                         return self.json(403, {"error": "por seguridad, las respuestas solo se dan desde el propio equipo"})
@@ -391,8 +397,8 @@ def make_handler(soc, access=None, port=None):
                         return self.json(409, {"error": str(e)})
                 if self.path in ("/api/policy", "/api/policy/add"):
                     d = json.loads(body)
-                    if access and self.path == "/api/policy" and validate(d)["auto"] != soc.detector.policy.data["auto"]:
-                        return self.json(403, {"error": "la respuesta automática solo se cambia desde el propio equipo"})
+                    if access and self.path == "/api/policy" and any(validate(d)[k] != soc.detector.policy.data[k] for k in ("auto", "notify")):
+                        return self.json(403, {"error": "la respuesta automática y los avisos solo se cambian desde el propio equipo"})
                     if self.path.endswith("add"):
                         old = soc.detector.policy.data
                         d = {**old, "lists": [*old["lists"], d]}
@@ -450,9 +456,11 @@ def open_browser(url):
 def main():
     ap = argparse.ArgumentParser(prog="tollwatch", description="Monitor de seguridad local para un usuario sin privilegios.")
     ap.add_argument("--sin-proxy", action="store_true", help="no iniciar mitmproxy")
+    ap.add_argument("--sin-avisos", action="store_true", help="no mostrar notificaciones del sistema")
     ap.add_argument("--abrir", action="store_true", help="abrir el panel en el navegador")
     ap.add_argument("--red", nargs="?", const="0.0.0.0", metavar="IP", help="permitir que otros dispositivos de la red abran el panel, con HTTPS y clave")
-    ap.add_argument("--nueva-clave", action="store_true", help="con --red: cambiar la clave de acceso")
+    ap.add_argument("--clave", action="store_true", help="pedir la clave también en este equipo, si lo comparten varias cuentas")
+    ap.add_argument("--nueva-clave", action="store_true", help="con --red o --clave: cambiar la clave de acceso")
     ap.add_argument("--update-iocs", action="store_true", help="descargar listas de IPs y dominios maliciosos")
     ap.add_argument("--check-rules", nargs="*", metavar="CARPETA", help="validar las reglas instaladas, o las de otras carpetas")
     ap.add_argument("--version", action="version", version=__version__)
@@ -474,17 +482,18 @@ def main():
         print(f"No se pudo abrir el puerto {cfg['web_port']}: {e}. ¿El SOC ya está corriendo?")
         return 1
     lan = None
+    if args.nueva_clave:
+        (DATA / "access.key").unlink(missing_ok=True)
+    lock = Keyring(DATA) if args.clave or cfg["local_key"] else None
     if args.red:
         try:
-            if args.nueva_clave:
-                (DATA / "access.key").unlink(missing_ok=True)
             access = Access(DATA, cfg["tls_cert"], cfg["tls_key"])
             lan = TlsServer((args.red, cfg["lan_port"]), BaseHTTPRequestHandler, access)
         except (OSError, RuntimeError, ValueError) as e:
             print(f"No se pudo habilitar el acceso desde la red: {e}")
             return 1
-    soc = Soc(cfg, not args.sin_proxy)
-    httpd.RequestHandlerClass = make_handler(soc)
+    soc = Soc(cfg, not args.sin_proxy, not args.sin_avisos)
+    httpd.RequestHandlerClass = make_handler(soc, lock=lock)
     for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), lambda *_: threading.Thread(target=httpd.shutdown).start())
@@ -496,7 +505,7 @@ def main():
         print(f"  {len(soc.rules.errors)} reglas no se pudieron cargar: detalle con --check-rules")
     if cfg["road_port"]:
         try:
-            road = ThreadingHTTPServer(("127.0.0.1", cfg["road_port"]), make_handler(soc, port=cfg["road_port"]))
+            road = ThreadingHTTPServer(("127.0.0.1", cfg["road_port"]), make_handler(soc, port=cfg["road_port"], lock=lock))
             threading.Thread(target=road.serve_forever, daemon=True).start()
             start_url = f"http://127.0.0.1:{cfg['road_port']}"
             print(f"Carretera en {start_url}")
@@ -510,6 +519,8 @@ def main():
         if windows.in_wsl():
             print("  Desde WSL, el firewall de Windows suele bloquear la entrada. Si no abre, ver «Desde el celular» en docs/USO.md")
         print(f"  El navegador va a avisar que no conoce el certificado. Su huella SHA-256 tiene que ser:\n  {access.fingerprint}")
+    if lock:
+        print(f"Este equipo también pide la clave: {lock.key}")
     print("Ctrl+C para detener.", flush=True)
     if args.abrir:
         open_browser(start_url)

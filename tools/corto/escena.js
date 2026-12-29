@@ -1,4 +1,4 @@
-// Se inyecta en la carretera de la demo, después de videos/claude.js. Detiene su reloj y dibuja cada cuadro a pedido: escena(voz) prepara y cuadro(i) devuelve un JPEG.
+// Se inyecta en la carretera de la demo, después de soc_l1/web/claude.js. Detiene su reloj y dibuja cada cuadro a pedido: escena(voz) prepara y cuadro(i) devuelve un JPEG.
 function escena(voz) {
   const FPS = 30, out = document.createElement('canvas');
   window.requestAnimationFrame = () => 0;

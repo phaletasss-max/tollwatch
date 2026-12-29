@@ -4,6 +4,11 @@
 
 ## Hecho el 29/12/2026
 
+- **Avisos:** notificación del sistema para lo alto y lo crítico, aunque la página esté cerrada. Se ajusta en Configurar, Avisos.
+- **Aprender:** ocho lecciones con ataques simulados en la página, contadas por Claude, en `/aprender`.
+- **Detección:** 38 reglas nuevas (`tecnicas.yml`) y `tools/medir.py`, que mide con ataques de Atomic Red Team sin ejecutarlos.
+- **Ruido:** lee las órdenes en Base64 y las juzga por lo que dicen; no se marca a sí mismo; el simulacro cierra sus alertas.
+- **Clave en el propio equipo:** `--clave`, o `"local_key": true` en `config.json`.
 - Logos de lo que se ejecutó, cara y logo de la IA que lo abrió, y dorado para administrador, en la carretera, la red neuronal, el registro y la ficha.
 - Regla `SIS-007`: aviso leve cuando un programa tuyo se abre como administrador.
 - Seguridad: solo queda exento de alertas el proceso exacto del ayudante de la respuesta; los procesos vitales de Windows se reconocen por su ruta exacta;
@@ -41,23 +46,14 @@
   `CON-006`, por un navegador que subió de 3,5 a 5,7 GB.
 - [ ] La respuesta automática en modo prueba durante varios días, antes de usar el modo real.
 - [ ] macOS, BSD y un teléfono Android en equipos reales.
+- [ ] Los avisos en Linux con escritorio, macOS y Android: están probados los textos y la orden, no la notificación en pantalla.
 - [ ] Que el flujo `pruebas.yml` pase en GitHub Actions: se ve en la pestaña Actions del repositorio.
 
 ## Falta hacer
 
-De la [evaluación](EVALUACION.md):
-
-- [ ] Notificación del sistema para las alertas altas y críticas: hoy solo se ven con la página abierta.
-- [ ] `PY-008` se dispara con el propio `__main__.py` de TollWatch.
-- [ ] `WEB-003` repite una alerta por cada descarga del mismo sitio.
-- [ ] El simulacro deja sus alertas abiertas y parecen reales: marcarlas como prueba.
-- [ ] Probar la detección con ataques hechos por terceros, en una máquina virtual.
-
-Lo demás:
-
-- [ ] Modo para aprender, pensado para principiantes: carriles por tipo de tráfico (web, descargas, administración remota, DNS), lecciones con ataques simulados
-  y Claude explicando. El primer paso es el corto de `tools/corto`.
-- [ ] `NIX-001`, `NIX-002` y `NIX-005` también saltan con texto citado dentro de un comando, como los que arman los asistentes de programación.
+- [ ] Ejecutar los ataques de Atomic Red Team en una máquina virtual. Hoy solo se leen ([evaluación](EVALUACION.md)).
+- [ ] Las reglas ven los primeros 1000 caracteres de una orden: lo peligroso escrito más adelante no se reconoce, salvo que venga en Base64.
+- [ ] Carriles por tipo de tráfico en la carretera de verdad. Por ahora están solo en Aprender.
   Por eso no están entre las reglas que cortan solas.
 - [ ] `RED-001` avisa una vez por IP: un servicio con muchas direcciones repite el aviso. No se agrupa por nombre porque lo define el dueño de la IP.
 - [ ] Consumo: lectura y escritura en disco en macOS y BSD.

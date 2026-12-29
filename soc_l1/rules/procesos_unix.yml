@@ -4,7 +4,8 @@ id: 0f41cb56-4202-5048-8f6e-d87fca3074eb
 description: Un intérprete redirige su entrada y salida a una conexión de red, así otro equipo lo controla.
 logsource: {category: process_creation}
 detection:
-  tcp: {CommandLine|contains: ['/dev/tcp/', '/dev/udp/']}
+  tcp: {CommandLine|re|i: '/dev/(tcp|udp)/(?!(127\.0\.0\.1|localhost)/)'}  # probar un puerto propio no es una consola inversa
+  local: {CommandLine|re: '(-i\b.{0,60}|exec\s.{0,30}|0)[<>]&?\s*/dev/(tcp|udp)/'}
   nc: {CommandLine|re|i: '\b(nc|ncat|netcat)(\.\w+)?\s.*(-e|-c|--exec|--sh-exec)\s'}
   fifo: {CommandLine|contains|all: [mkfifo, 'nc ', /bin/]}
   code: {CommandLine|contains|all: [socket, connect], CommandLine|re|i: 'subprocess|pty\.spawn|exec\w*\(|os\.dup2|/bin/(ba)?sh'}
@@ -18,7 +19,7 @@ title: Descarga canalizada a un intérprete
 id: 9c0494c2-cf3b-50c2-b7f2-8a0395ae5849
 logsource: {category: process_creation}
 detection:
-  cmd: {CommandLine|re|i: '(curl|wget|fetch)\s[^|;]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python|perl|ruby|node)|(ba|z)?sh\s+(-c\s+)?["'']?(<\(|\$\()\s*(curl|wget)'}
+  cmd: {CommandLine|re|i: '(curl|wget|fetch)\s[^|;]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)\b(?!\s+-\w*[cemnp]\b)|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)\s+-\w*[ce]\s.{0,80}\b(exec|eval)\b|(ba|z)?sh\s+(-c\s+)?["'']?(<\(|\$\()\s*(curl|wget)'}
   condition: cmd
 falsepositives: [Instaladores oficiales que usan este método]
 tags: [attack.execution, attack.command-and-control, attack.t1059.004, attack.t1105]
@@ -52,7 +53,9 @@ logsource: {category: process_creation}
 detection:
   cmd: {CommandLine|re|i: 'base64\s+(-d|--decode|-D)\b.*\|\s*(ba|z|da)?sh\b|openssl\s+(enc|base64)\s.*-d.*\|\s*(ba|z)?sh\b'}
   py: {CommandLine|contains|all: [python, b64decode, exec]}
-  condition: 1 of them
+  read: {Decoded|re: '\S'}
+  danger: {Decoded|re|i: 'https?://|\biex\b|Invoke-Expression|FromBase64|base64|Download|Net\.|Sockets?|/dev/(tcp|udp)|hidden|Reflection|VirtualAlloc|DllImport|Add-Type|\b(iwr|irm|curl|wget|nc|ncat|bitsadmin|certutil|mshta|rundll32|regsvr32)\b|Invoke-WebRequest|Invoke-RestMethod|Mimikatz|MpPreference|\[char\]|-bxor|-join|\.Invoke|&\s*\(|\.\s*\(|\beval\b|\bexec\b|chmod|crontab|schtasks|CurrentVersion|\.ssh|passw|credential|lsass|Clipboard|SecureString|(-f|\+)\s*[''"]'}
+  condition: py or (cmd and (not read or danger))
 tags: [attack.defense-evasion, attack.execution, attack.t1140, attack.t1027]
 soc: {key: NIX-005, level: 13, title: "{ProcessName} ejecuta contenido Base64 oculto"}
 ---

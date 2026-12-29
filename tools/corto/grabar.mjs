@@ -12,7 +12,7 @@ const final = what === 'final', frames = join(dir, +every > 1 ? 'muestra' : 'cua
 const name = i => join(frames, String(i).padStart(4, '0') + '.jpg');
 rmSync(frames, { recursive: true, force: true }); mkdirSync(frames, { recursive: true });
 await withChrome(url, { width: 960, height: 540 }, async ({ js }) => {
-  for (const file of ['../../videos/claude.js', final ? 'final.js' : 'escena.js']) await js(readFileSync(new URL(file, import.meta.url), 'utf8'));
+  for (const file of ['../../soc_l1/web/claude.js', final ? 'final.js' : 'escena.js']) await js(readFileSync(new URL(file, import.meta.url), 'utf8'));
   let from = 0, to = Math.round(what * 30);
   if (final) {
     const line = JSON.parse(read('linea.json')), last = line.at(-1);

@@ -38,16 +38,12 @@ def find_openssl():
     return found
 
 
-class Access:
-    def __init__(self, data, cert="", key=""):
+class Keyring:
+    """Clave y sesiones. Sola, sirve para pedir la clave también en este equipo."""
+
+    def __init__(self, data):
         self.data, self.sessions = Path(data), {}
         self.key = self._load_key()
-        self.cert, self.cert_key = (Path(cert).expanduser(), Path(key).expanduser()) if cert else self._own_cert()
-        self.fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(self._first_cert())).hexdigest().upper()
-
-    def _first_cert(self):
-        text, end = self.cert.read_text("ascii", "replace"), "-----END CERTIFICATE-----"
-        return text[text.index("-----BEGIN CERTIFICATE-----"):text.index(end) + len(end)]
 
     def _load_key(self):
         path = self.data / "access.key"
@@ -56,21 +52,6 @@ class Access:
         key = "-".join("".join(secrets.choice(ALPHABET) for _ in range(4)) for _ in range(4))
         path.write_text(key + "\n", "ascii")
         return key
-
-    def _own_cert(self):
-        cert, key = self.data / "tls.crt", self.data / "tls.key"
-        if cert.is_file() and key.is_file() and time.time() - cert.stat().st_mtime < (CERT_DAYS - 25) * 86400:
-            return cert, key
-        openssl = find_openssl()
-        if not openssl:
-            raise RuntimeError("hace falta el programa openssl para crear el certificado (en Termux: pkg install openssl-tool), o indicar tls_cert y tls_key en config.json")
-        names = f"subjectAltName=DNS:{socket.gethostname()},DNS:localhost,IP:127.0.0.1,IP:{lan_ip()}"
-        r = subprocess.run([openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", str(CERT_DAYS),
-                            "-subj", "/CN=TollWatch", "-addext", names, "-addext", "extendedKeyUsage=serverAuth", "-keyout", str(key), "-out", str(cert)],
-                           capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=60)
-        if r.returncode:
-            raise RuntimeError("openssl no pudo crear el certificado: " + r.stderr.strip()[-200:])
-        return cert, key
 
     def login(self, key):
         given = "".join(c for c in str(key).lower() if c.isalnum())
@@ -91,6 +72,31 @@ class Access:
 
     def logout(self, token):
         self.sessions.pop(token, None)
+
+class Access(Keyring):
+    def __init__(self, data, cert="", key=""):
+        super().__init__(data)
+        self.cert, self.cert_key = (Path(cert).expanduser(), Path(key).expanduser()) if cert else self._own_cert()
+        self.fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(self._first_cert())).hexdigest().upper()
+
+    def _first_cert(self):
+        text, end = self.cert.read_text("ascii", "replace"), "-----END CERTIFICATE-----"
+        return text[text.index("-----BEGIN CERTIFICATE-----"):text.index(end) + len(end)]
+
+    def _own_cert(self):
+        cert, key = self.data / "tls.crt", self.data / "tls.key"
+        if cert.is_file() and key.is_file() and time.time() - cert.stat().st_mtime < (CERT_DAYS - 25) * 86400:
+            return cert, key
+        openssl = find_openssl()
+        if not openssl:
+            raise RuntimeError("hace falta el programa openssl para crear el certificado (en Termux: pkg install openssl-tool), o indicar tls_cert y tls_key en config.json")
+        names = f"subjectAltName=DNS:{socket.gethostname()},DNS:localhost,IP:127.0.0.1,IP:{lan_ip()}"
+        r = subprocess.run([openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", str(CERT_DAYS),
+                            "-subj", "/CN=TollWatch", "-addext", names, "-addext", "extendedKeyUsage=serverAuth", "-keyout", str(key), "-out", str(cert)],
+                           capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=60)
+        if r.returncode:
+            raise RuntimeError("openssl no pudo crear el certificado: " + r.stderr.strip()[-200:])
+        return cert, key
 
 
 class TlsServer(ThreadingHTTPServer):

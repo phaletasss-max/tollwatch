@@ -3,6 +3,7 @@
 Son inofensivos: solo se conectan a 127.0.0.1, escriben dentro de una carpeta temporal que después se borra, y los tokens son inventados.
 Con el SOC en marcha:  python3 tools/simulacro.py          (todos)
                        python3 tools/simulacro.py consola  (los que contengan esa palabra)
+                       python3 tools/simulacro.py --dejar  (no cerrar sus alertas, para practicar)
 """
 import json
 import os
@@ -93,8 +94,8 @@ time.sleep(3)
 }
 
 
-def api(path):
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(SOC + path, timeout=10) as r:
+def api(path, body=None):
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(SOC + path, body and json.dumps(body).encode(), {"X-SOC": "1"}), timeout=10) as r:
         return json.load(r)
 
 
@@ -129,9 +130,10 @@ def main():
     try:
         before = {a["id"]: a["count"] for a in api("/api/state")["alerts"]}
     except (OSError, urllib.error.URLError):
-        print(f"No encuentro el SOC en {SOC}. Abrilo primero.")
+        print(f"No encuentro el SOC en {SOC}. Abrilo primero, sin --clave.")
         return 1
-    chosen = {n: c for n, c in CASES.items() if not sys.argv[1:] or any(w in n for w in sys.argv[1:])}
+    words = [w for w in sys.argv[1:] if w != "--dejar"]
+    chosen = {n: c for n, c in CASES.items() if not words or any(w in n for w in words)}
     folder, port, failed = tempfile.mkdtemp(prefix="simulacro-", dir=os.path.expanduser("~")), 0, 0
     try:
         os.makedirs(f"{folder}/.ssh")
@@ -139,9 +141,10 @@ def main():
         for name in (".ssh/id_rsa", "documentos/foto.jpg", "documentos/tesis.docx"):
             with open(f"{folder}/{name}", "w") as f:
                 f.write("archivo de prueba del simulacro\n")
-        running = []
+        running, ports = [], set()
         for name, (what, _, code) in chosen.items():
             port = listener()  # uno por script: el SOC agrupa las consolas que van al mismo destino
+            ports.add(port)
             source = code or hidden(CASES["consola_inversa.py"][2].format(puerto=port))
             path = f"{folder}/{name}"
             with open(path, "w") as f:
@@ -155,7 +158,8 @@ def main():
             except subprocess.TimeoutExpired:
                 p.kill()
         time.sleep(3)
-        new = [a for a in api("/api/state")["alerts"] if a["count"] > before.get(a["id"], 0)
+        after = api("/api/state")["alerts"]
+        new = [a for a in after if a["count"] > before.get(a["id"], 0)
                and not json.loads(a["evidence"] or "{}").get("Script", "").endswith("simulacro.py")]  # este archivo contiene los ejemplos y también llama la atención
         print(f"\n{'Script':<28}{'Resultado':<14}Alertas")
         for name, (_, want, _) in chosen.items():
@@ -166,7 +170,13 @@ def main():
             print(f"{name:<28}{('✓ detectado' if want else '✓ pasó') if ok else '✗ FALLÓ':<14}{shown}")
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    print("\nLas alertas quedan en el SOC. Hacé clic en sus vehículos para ver la ficha.")
+    # Se cierran solas, para que no parezcan ataques de verdad: solo las que nombran la carpeta al azar de esta vez o sus puertos
+    mine = [a for a in after if a["count"] > before.get(a["id"], 0) if folder in (a["evidence"] or "") or json.loads(a["evidence"] or "{}").get("Script") == os.path.abspath(__file__) or a["rule"] == "PY-021" and json.loads(a["evidence"]).get("RemotePort") in {str(p) for p in ports}]
+    if "--dejar" not in sys.argv:
+        for a in mine:
+            if a["status"] in ("nueva", "en_curso"):
+                api("/api/alert", {"id": a["id"], "status": "cerrada", "note": "Simulacro de TollWatch, no fue un ataque."})
+        print(f"\nSe cerraron {len(mine)} alertas del simulacro. Siguen en el SOC, en «cerradas». Con --dejar quedan abiertas para practicar.")
     return 1 if failed else 0
 
 

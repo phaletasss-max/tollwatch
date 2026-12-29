@@ -436,6 +436,14 @@ def failed(argv, error):
             "error": f"el análisis falló: {type(error).__name__}", "findings": [{"id": "sin_revisar", "line": 0, "file": "", "code": ""}]}
 
 
+def own_code():
+    """Huellas del código de TollWatch tal como estaba al abrirlo."""
+    return {hashlib.sha256(p.read_bytes()).hexdigest() for p in Path(__file__).resolve().parent.rglob("*.py")}
+
+
+OWN = own_code()
+
+
 def inspect(argv, cwd="", stdin="", local=Path):
     """Informe del script que corre un proceso de Python. local() traduce rutas de Windows vistas desde WSL."""
     kind, what = target(argv)
@@ -474,7 +482,7 @@ def inspect(argv, cwd="", stdin="", local=Path):
         return out
     out.update(sha256=sha, size=size, tokens=find(source.decode("utf-8", "replace"), "código del script", code=True))
     result = analyze(source)
-    out.update(findings=result["findings"], hosts=result["hosts"], error=result.get("error", ""))
+    out.update(findings=[] if sha in OWN else result["findings"], hosts=result["hosts"], error=result.get("error", ""))
     if size > len(source):
         out["error"] = "el archivo es muy grande: solo se revisó el comienzo"
     out["identity"] = sha
@@ -524,6 +532,8 @@ def inspect(argv, cwd="", stdin="", local=Path):
             more = analyze(source, label)
             if more.get("error") or size > len(source):
                 out["error"] = out["error"] or f"no se pudo revisar entero el módulo {label}"
+            if sha in OWN:  # lo que contiene son los patrones que busca; sus módulos se siguen revisando
+                more["findings"] = []
             known = {f["id"] for f in out["findings"]}
             out["findings"] += [f for f in more["findings"] if f["id"] not in known]
             out["hosts"] = list(dict.fromkeys(out["hosts"] + more["hosts"]))[:20]

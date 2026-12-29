@@ -1,4 +1,4 @@
-// El personaje de los videos. No depende de nada: sirve en cualquier canvas de 2D.
+// El personaje de «Aprender» y de los videos. No depende de nada: sirve en cualquier canvas de 2D.
 //   claude(o, x, y, k, t, mouth, mood)
 //   o: contexto 2D. x, y: dónde apoya los pies. k: tamaño (1 = 140 px de alto). t: segundos desde el inicio, de ahí salen el salto y el parpadeo.
 //   mouth: 0 cerrada a 1 abierta, según el volumen de la voz. mood: 'duda', 'normal' o 'susto'.

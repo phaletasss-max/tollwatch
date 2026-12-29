@@ -31,9 +31,17 @@ Para detenerlo, Ctrl+C o cerrar la ventana. De fábrica solo observa y avisa; [p
 | Descargar listas de IPs y dominios maliciosos | `./soc.sh --update-iocs` |
 | Validar las reglas | `./soc.sh --check-rules` |
 | No iniciar el proxy | `./soc.sh --sin-proxy` |
+| Pedir la clave también en este equipo | `./soc.sh --clave` |
+| No mostrar notificaciones | `./soc.sh --sin-avisos` |
 | Pruebas | `./soc.sh test` |
 
 En Windows, los mismos argumentos van después de `SOC.cmd`.
+
+**Avisa aunque la página esté cerrada:** una notificación del sistema para lo alto y lo crítico ([detalles](docs/USO.md#avisos)).
+
+**¿Nunca viste un SOC?** El botón **Aprender** de la carretera tiene ocho lecciones con ataques simulados.
+
+**¿Qué tan bueno es?** Está medido, con lo que falta incluido: [evaluación](docs/EVALUACION.md).
 
 ## Dos vistas en vivo
 
@@ -164,7 +172,7 @@ consolas no se puede ejecutar; en los que tienen navegador se puede abrir el pan
 
 ## Reglas
 
-Trae 175 reglas propias en `soc_l1/rules/`. En la pestaña **Reglas** se consultan y se desactivan. Para agregar las tuyas, o reglas
+Trae 215 reglas propias en `soc_l1/rules/`. En la pestaña **Reglas** se consultan y se desactivan. Para agregar las tuyas, o reglas
 de la comunidad Sigma, copiá los `.yml` en la carpeta `rules` de los datos. Formato y ejemplos: [docs/REGLAS.md](docs/REGLAS.md).
 
 ## Rutina de nivel 1

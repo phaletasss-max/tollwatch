@@ -4,8 +4,10 @@ import json
 import ntpath
 import os
 import re
+import secrets
 import shutil
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -92,6 +94,13 @@ def ps_script(p):
     return {"Script": path, "ScriptHash": hashlib.sha256(data).hexdigest()}
 
 
+class Helper:
+    """El PowerShell que ejecuta una respuesta o muestra un aviso, hasta que el recolector lo ve pasar."""
+
+    def __init__(self):
+        self.who, self.ready, self.until = None, threading.Event(), time.time() + 120
+
+
 class WindowsCollector(Collector):
     def __init__(self, tracker, cfg, store, on_ready):
         super().__init__("Windows", 5)
@@ -138,6 +147,7 @@ class WindowsCollector(Collector):
         p["owner"] = "usuario" if ev["mine"] else "admin" if elevated else "sistema"
         p.update(start=ev.get("start", ""), ppid=ev["ppid"], parent_id=parent.get("id"), local=seen_from_here, ai=ai_of(p, parent), elevated=ev.get("elevated"))
         p["shown"] = ps_script(p)
+        p["full"] = ev.get("long") or p["cmd"] + ("…" if len(p["cmd"]) >= 1000 else "")  # cortada: el final no se conoce
         self.procs[ev["pid"]] = p
         if ev["pid"] != self.agent:
             self.tracker.own_pids.discard(ev["pid"])  # es un proceso nuevo: si el número era nuestro, se reutilizó
@@ -201,6 +211,34 @@ class WindowsCollector(Collector):
             pid, start, cpu, mem, read, write, name = row.split("|", 6)
             rows[int(pid)] = (start, int(cpu) / 1e7, int(mem), int(read), int(write), name)
         self.tracker.usage.sample(rows, lambda pid: {**self.proc(pid), "owner": self.proc(pid)["owner"].replace("desconocido", "sistema")}, ev["cpus"], ev["total"], ev["total"] - ev["free"])
+
+    def helper(self, script, args, data=None, seconds=60):
+        """Ejecuta un script propio y devuelve lo que dijo. data va en JSON por la entrada, no en la línea de comandos."""
+        native = os.name == "nt"
+        path = str(script) if native else subprocess.check_output(["wslpath", "-w", str(script)], text=True).strip()
+        args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path, *args, "-Mark", secrets.token_hex(8)]
+        # El ayudante dice quién es por su propia salida: el recolector exime a ese proceso y a ninguno más, aunque copien la orden
+        helper = Helper()
+        self.helpers = {**{k: h for k, h in self.helpers.items() if h.until > time.time()}, " ".join(" ".join(args).split()): helper}
+        r = subprocess.Popen([powershell(), *args], stdin=subprocess.DEVNULL if data is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+                             cwd=None if native else "/mnt/c", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        limit = threading.Timer(seconds, r.kill)
+        limit.start()
+        try:
+            with r:
+                m = re.match(r"\ufeff?soy (\d+) (\d+)\s*$", r.stdout.readline())
+                helper.who = (int(m[1]), m[2]) if m else None
+                helper.ready.set()
+                if data is not None:
+                    try:
+                        r.stdin.write(json.dumps(data))
+                        r.stdin.close()
+                    except OSError:  # terminó antes de leerlo
+                        pass
+                return r.stdout.read()
+        finally:
+            limit.cancel()
+            helper.ready.set()
 
     def proc(self, pid):
         if pid == 4:
