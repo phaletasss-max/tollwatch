@@ -42,7 +42,7 @@ class Keyring:
     """Clave y sesiones. Sola, sirve para pedir la clave también en este equipo."""
 
     def __init__(self, data):
-        self.data, self.sessions = Path(data), {}
+        self.data, self.sessions, self.pages = Path(data), {}, {}
         self.key = self._load_key()
 
     def _load_key(self):
@@ -70,8 +70,18 @@ class Keyring:
             return None
         return c.value if c and self.sessions.get(c.value, 0) > time.time() else None
 
-    def logout(self, token):
+    def page(self):
+        """Segundo secreto, que guarda la página. Las cookies de 127.0.0.1 llegan a cualquier puerto, también a los de otra cuenta; esto no."""
+        now, token = time.time(), secrets.token_hex(32)
+        self.pages = {**{t: e for t, e in self.pages.items() if e > now}, token: now + SESSION_SECONDS}
+        return token
+
+    def page_ok(self, token):
+        return self.pages.get(token or "", 0) > time.time()
+
+    def logout(self, token, page=None):
         self.sessions.pop(token, None)
+        self.pages.pop(page, None)
 
 class Access(Keyring):
     def __init__(self, data, cert="", key=""):

@@ -834,7 +834,7 @@ function weather(s) {
 async function poll() {
   try {
     const r = await fetch(`/api/state?alerts=${revs.alerts}&flows=${revs.flows}&http=${revs.http}`);
-    if (r.status === 401) return location.replace('/login');
+    if (r.status === 401) return location.replace('/login' + location.hash);
     if (!r.ok) throw new Error(r.status);
     const s = await r.json();
     if (boot && boot !== s.boot) return location.reload();

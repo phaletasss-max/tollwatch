@@ -317,7 +317,7 @@ function renderAll() { renderHeader(); renderList(); renderDetail(); renderPanel
 async function poll() {
   try {
     const r = await fetch(`/api/state?alerts=${revs.alerts}&flows=${revs.flows}&http=${revs.http}`);
-    if (r.status === 401) return location.replace('/login');
+    if (r.status === 401) return location.replace('/login' + location.hash);
     if (!r.ok) throw new Error(r.status);
     const s = await r.json();
     if (boot && boot !== s.boot) return location.reload();
@@ -366,9 +366,20 @@ $('pause').addEventListener('click', e => {
   e.target.setAttribute('aria-pressed', paused);
   e.target.textContent = paused ? 'Reanudar' : 'Pausar';
 });
-$('logout').hidden = location.protocol !== 'https:';
+$('logout').hidden = location.protocol !== 'https:' && !localStorage.getItem('page');
+document.querySelector('[href="/api/export"]').addEventListener('click', async e => {
+  e.preventDefault();
+  const r = await fetch('/api/export').catch(() => null);
+  if (!r?.ok) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await r.blob());
+  a.download = `soc-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
 $('logout').addEventListener('click', async () => {
   await fetch('/logout', { method: 'POST', headers: { 'X-SOC': '1' } }).catch(() => null);
+  localStorage.removeItem('page');
   location.replace('/login');
 });
 $('list').addEventListener('keydown', e => {

@@ -303,7 +303,8 @@ ssh -L 3054:127.0.0.1:3054 -L 8900:127.0.0.1:8900 usuario@equipo
 ### Pedir la clave también en esta PC
 
 Si varias personas usan la misma computadora con cuentas distintas, abrí el SOC con `--clave` (o poné `"local_key": true` en `config.json`). La clave aparece
-en la ventana. No protege de un programa que ya corre con tu cuenta: ese puede leer tus archivos, incluida la clave.
+en la ventana. Se pide una vez en la carretera y otra en el panel. Si otro programa ya ocupa el puerto de la
+carretera, TollWatch no abre: podría imitar la pantalla de la clave. No protege de un programa que ya corre con tu cuenta: ese puede leer tus archivos, incluida la clave.
 
 ## Ver el tráfico HTTPS
 

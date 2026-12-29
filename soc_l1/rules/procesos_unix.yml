@@ -19,11 +19,22 @@ title: Descarga canalizada a un intérprete
 id: 9c0494c2-cf3b-50c2-b7f2-8a0395ae5849
 logsource: {category: process_creation}
 detection:
-  cmd: {CommandLine|re|i: '(curl|wget|fetch)\s[^|;]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)\b(?!\s+-\w*[cemnp]\b)|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)\s+-\w*[ce]\s.{0,80}\b(exec|eval)\b|(ba|z)?sh\s+(-c\s+)?["'']?(<\(|\$\()\s*(curl|wget)'}
+  cmd: {CommandLine|re|i: '(curl|wget|fetch)\s[^|;]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)(?![\w.])(?!\s+(?-i:-\w*[cenp]\b)|\s+-m\s+json\.tool\s*($|[;&|\"'']))|(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)(?![\w.])\s+-\w[\s\S]{0,2000}?(exec|eval|\bsystem|popen|subprocess|spawn|(?<!re\.)compile|child_process|Function|__import__|importlib|runpy|pickle|marshal|getattr|`)|(ba|z)?sh\s+(-c\s+)?[\"'']?(<\(|\$\()\s*(curl|wget)'}
   condition: cmd
 falsepositives: [Instaladores oficiales que usan este método]
 tags: [attack.execution, attack.command-and-control, attack.t1059.004, attack.t1105]
 soc: {key: NIX-002, level: 9, title: "{ProcessName} descarga y ejecuta un script directamente"}
+---
+title: Descarga leída por código escrito en la misma orden
+id: 22802284-4333-4034-8bf5-5d87e61d7c29
+description: Suele ser para leer datos, y así trabajan los asistentes de programación. Queda anotado porque ese código también podría ejecutar lo que baja.
+logsource: {category: process_creation}
+detection:
+  cmd: {CommandLine|re|i: '(curl|wget)\s[^|;]*\|\s*(sudo\s+)?(python[\d.]*|perl|ruby|node)(?![\w.])\s+(?-i:-\w*[cenp]\b)'}
+  condition: cmd
+falsepositives: [Leer la respuesta de una API]
+tags: [attack.execution, attack.command-and-control, attack.t1059, attack.t1105]
+soc: {key: NIX-034, level: 5, title: "{ProcessName} descarga datos y los pasa a código escrito en la orden"}
 ---
 title: Programa ejecutado desde una carpeta temporal
 id: 2d1e9856-7536-59fd-af26-a4cac35beed1
@@ -51,11 +62,10 @@ title: Texto Base64 decodificado hacia un intérprete
 id: 84815305-cfe5-5925-8d4a-4199a40fe051
 logsource: {category: process_creation}
 detection:
-  cmd: {CommandLine|re|i: 'base64\s+(-d|--decode|-D)\b.*\|\s*(ba|z|da)?sh\b|openssl\s+(enc|base64)\s.*-d.*\|\s*(ba|z)?sh\b'}
+  open: {CommandLine|re|i: 'base64\s{1,20}(-d|--decode|-D)\b|openssl\s{1,20}(enc|base64)\s'}
+  shell: {CommandLine|re|i: '\|\s{0,20}(sudo\s{1,20})?(ba|z|da|k)?sh\b'}
   py: {CommandLine|contains|all: [python, b64decode, exec]}
-  read: {Decoded|re: '\S'}
-  danger: {Decoded|re|i: 'https?://|\biex\b|Invoke-Expression|FromBase64|base64|Download|Net\.|Sockets?|/dev/(tcp|udp)|hidden|Reflection|VirtualAlloc|DllImport|Add-Type|\b(iwr|irm|curl|wget|nc|ncat|bitsadmin|certutil|mshta|rundll32|regsvr32)\b|Invoke-WebRequest|Invoke-RestMethod|Mimikatz|MpPreference|\[char\]|-bxor|-join|\.Invoke|&\s*\(|\.\s*\(|\beval\b|\bexec\b|chmod|crontab|schtasks|CurrentVersion|\.ssh|passw|credential|lsass|Clipboard|SecureString|(-f|\+)\s*[''"]'}
-  condition: py or (cmd and (not read or danger))
+  condition: py or (open and shell)
 tags: [attack.defense-evasion, attack.execution, attack.t1140, attack.t1027]
 soc: {key: NIX-005, level: 13, title: "{ProcessName} ejecuta contenido Base64 oculto"}
 ---

@@ -6,9 +6,10 @@ logsource: {category: process_creation, product: windows}
 detection:
   img: {Image|endswith: ['\powershell.exe', '\pwsh.exe']}
   enc: {CommandLine|re|i: '\s[-/–]e(nc?|nco|ncod\w*|c)?\s+[''"]?[A-Za-z0-9+/=]{40,}'}
-  read: {Decoded|re: '\S'}
-  danger: {Decoded|re|i: 'https?://|\biex\b|Invoke-Expression|FromBase64|base64|Download|Net\.|Sockets?|/dev/(tcp|udp)|hidden|Reflection|VirtualAlloc|DllImport|Add-Type|\b(iwr|irm|curl|wget|nc|ncat|bitsadmin|certutil|mshta|rundll32|regsvr32)\b|Invoke-WebRequest|Invoke-RestMethod|Mimikatz|MpPreference|\[char\]|-bxor|-join|\.Invoke|&\s*\(|\.\s*\(|\beval\b|\bexec\b|chmod|crontab|schtasks|CurrentVersion|\.ssh|passw|credential|lsass|Clipboard|SecureString|(-f|\+)\s*[''"]'}
-  condition: img and enc and (not read or danger)
+  safe: {Decoded|re|i: '\A[ \t]*(Get-ChildItem|Get-Location|Get-Date|Test-Path)\b[^;&|`$(){}\[\]<>@\r\n]*(\|[ \t]*(Select-Object|Sort-Object|Measure-Object|Format-Table|Format-List|Out-Null|Out-String)\b[^;&|`$(){}\[\]<>@\r\n]*)*\Z'}  # una consulta y nada más
+  remote: {Decoded|re: '\\\\|//'}
+  alone: {CommandLine|re|i: '\A[^\r\n]{0,200}?(powershell|pwsh)(\.exe)?"?(\s+-(NoProfile|NoLogo|NonInteractive|nop))*\s+-e(nc?|nco|ncod\w*|c)?\s+[''"]?[A-Za-z0-9+/]+={0,2}[''"]?\s*\n'}
+  condition: img and enc and not (safe and alone and not remote)
 falsepositives: [Algunas herramientas de administración e IDE]
 tags: [attack.execution, attack.defense-evasion, attack.t1059.001, attack.t1027]
 soc: {key: PROC-001, level: 12, title: "PowerShell con comando codificado, lanzado por {ParentName}"}
@@ -27,14 +28,15 @@ soc: {key: PROC-002, level: 12, title: "PowerShell descarga y ejecuta contenido,
 ---
 title: PowerShell con comando codificado que se pudo leer
 id: 2f0b7a16-5a54-4c0c-9d0a-3f4f7f1b6a57
-description: TollWatch decodificó la orden y no encontró nada peligroso. Así trabajan algunos editores y asistentes de programación.
+description: TollWatch decodificó la orden y es solo una consulta, como listar una carpeta. Cualquier otra orden codificada sigue en PROC-001.
 logsource: {category: process_creation, product: windows}
 detection:
   img: {Image|endswith: ['\powershell.exe', '\pwsh.exe']}
   enc: {CommandLine|re|i: '\s[-/–]e(nc?|nco|ncod\w*|c)?\s+[''"]?[A-Za-z0-9+/=]{40,}'}
-  read: {Decoded|re: '\S'}
-  danger: {Decoded|re|i: 'https?://|\biex\b|Invoke-Expression|FromBase64|base64|Download|Net\.|Sockets?|/dev/(tcp|udp)|hidden|Reflection|VirtualAlloc|DllImport|Add-Type|\b(iwr|irm|curl|wget|nc|ncat|bitsadmin|certutil|mshta|rundll32|regsvr32)\b|Invoke-WebRequest|Invoke-RestMethod|Mimikatz|MpPreference|\[char\]|-bxor|-join|\.Invoke|&\s*\(|\.\s*\(|\beval\b|\bexec\b|chmod|crontab|schtasks|CurrentVersion|\.ssh|passw|credential|lsass|Clipboard|SecureString|(-f|\+)\s*[''"]'}
-  condition: img and enc and read and not danger
+  safe: {Decoded|re|i: '\A[ \t]*(Get-ChildItem|Get-Location|Get-Date|Test-Path)\b[^;&|`$(){}\[\]<>@\r\n]*(\|[ \t]*(Select-Object|Sort-Object|Measure-Object|Format-Table|Format-List|Out-Null|Out-String)\b[^;&|`$(){}\[\]<>@\r\n]*)*\Z'}  # una consulta y nada más
+  remote: {Decoded|re: '\\\\|//'}
+  alone: {CommandLine|re|i: '\A[^\r\n]{0,200}?(powershell|pwsh)(\.exe)?"?(\s+-(NoProfile|NoLogo|NonInteractive|nop))*\s+-e(nc?|nco|ncod\w*|c)?\s+[''"]?[A-Za-z0-9+/]+={0,2}[''"]?\s*\n'}
+  condition: img and enc and safe and alone and not remote
 tags: [attack.execution, attack.t1059.001]
 soc: {key: PROC-007, level: 3, title: "PowerShell con comando codificado legible, lanzado por {ParentName}"}
 ---

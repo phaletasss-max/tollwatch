@@ -85,8 +85,10 @@ id: 9a154100-f622-4005-b041-83fc5f452d9f
 description: Copiar la consola o un intérprete a otra carpeta con otro nombre sirve para que las defensas no lo reconozcan.
 logsource: {category: process_creation, product: windows}
 detection:
-  copy: {CommandLine|re|i: '\b(copy|copy-item|cp|xcopy|move)\b[^&|;]*((system32|syswow64|windows)\S*\\(cmd|powershell|cscript|wscript|rundll32|regsvr32|mshta|certutil|bitsadmin|calc|msbuild)\.exe|ComSpec)[^&|;]*\S*\\[\w.$:{}-]+\.(exe|com|scr|dll)'}
-  condition: copy
+  copy: {CommandLine|re|i: '\b(copy|copy-item|cp|xcopy|move)\b'}
+  dir: {CommandLine|contains: ['system32\', 'syswow64\', 'windows\', ComSpec]}
+  pair: {CommandLine|re|i: '(\\(cmd|powershell|cscript|wscript|rundll32|regsvr32|mshta|certutil|bitsadmin|calc|msbuild)\.exe|ComSpec)[^&|;]{0,300}\\[\w.$:{}-]{1,80}\.(exe|com|scr|dll)'}
+  condition: all of them
 tags: [attack.defense-evasion, attack.t1036.003]
 soc: {key: PROC-066, level: 13, title: "{ProcessName} copia un programa del sistema con otro nombre"}
 ---

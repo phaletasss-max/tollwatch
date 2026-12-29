@@ -8,7 +8,11 @@ document.getElementById('login').addEventListener('submit', async e => {
   const r = await fetch('/login', {
     method: 'POST', headers: { 'X-SOC': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ key: document.getElementById('key').value }),
   }).catch(() => null);
-  if (r?.ok) return location.replace('/' + location.hash);
+  if (r?.ok) {
+    const { page } = await r.json();
+    if (page) localStorage.setItem('page', page);
+    return location.replace('/' + location.hash);
+  }
   button.disabled = false;
   msg.textContent = r ? 'Clave incorrecta.' : 'El SOC no responde.';
 });

@@ -7,7 +7,7 @@
 - **Avisos:** notificación del sistema para lo alto y lo crítico, aunque la página esté cerrada. Se ajusta en Configurar, Avisos.
 - **Aprender:** ocho lecciones con ataques simulados en la página, contadas por Claude, en `/aprender`.
 - **Detección:** 38 reglas nuevas (`tecnicas.yml`) y `tools/medir.py`, que mide con ataques de Atomic Red Team sin ejecutarlos.
-- **Ruido:** lee las órdenes en Base64 y las juzga por lo que dicen; no se marca a sí mismo; el simulacro cierra sus alertas.
+- **Ruido:** lee las órdenes en Base64 y baja el nivel solo si son una consulta de una lista corta, como listar una carpeta; no se marca a sí mismo; el simulacro cierra sus alertas.
 - **Clave en el propio equipo:** `--clave`, o `"local_key": true` en `config.json`.
 - Logos de lo que se ejecutó, cara y logo de la IA que lo abrió, y dorado para administrador, en la carretera, la red neuronal, el registro y la ficha.
 - Regla `SIS-007`: aviso leve cuando un programa tuyo se abre como administrador.

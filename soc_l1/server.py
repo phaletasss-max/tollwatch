@@ -48,7 +48,7 @@ STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/config.js": ("config.js", "text/javascript"), "/config.css": ("config.css", "text/css"),
           "/neural.js": ("neural.js", "text/javascript"), "/logos.js": ("logos.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
           "/aprender": ("aprender.html", "text/html"), "/aprender.js": ("aprender.js", "text/javascript"), "/aprender.css": ("aprender.css", "text/css"),
-          "/claude.js": ("claude.js", "text/javascript")}
+          "/claude.js": ("claude.js", "text/javascript"), "/session.js": ("session.js", "text/javascript")}
 PUBLIC = {"/login": ("login.html", "text/html"), "/login.js": ("login.js", "text/javascript"), "/style.css": STATIC["/style.css"]}
 SLA_MINUTES = {"critica": 15, "alta": 60, "media": 480, "baja": 1440}
 FEEDS = {"feodo": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
@@ -281,7 +281,8 @@ def make_handler(soc, access=None, port=None, lock=None):
                 self.json(403, {"error": "host no permitido"})
                 return False
             if keys and not (lock and self.path in ("/proxy.pac", "/api/ingest")):  # los usa el navegador y el proxy propio, que lleva su token
-                if keys.session(self.headers.get("Cookie")):
+                data = self.command != "GET" or self.path.startswith("/api/")
+                if keys.session(self.headers.get("Cookie")) and (access or not data or keys.page_ok(self.headers.get("X-SOC-Page"))):
                     return True
                 self.close_connection = True
                 if self.command == "GET" and (self.path == "/" or lock and self.path in ("/carretera", "/config", "/aprender")):
@@ -356,7 +357,7 @@ def make_handler(soc, access=None, port=None, lock=None):
                 return self.json(400, {"error": "datos inválidos"})
             if not token:
                 return self.json(401, {"error": "clave incorrecta"})
-            self.send(200, "{}", extra=[("Set-Cookie", f"soc={token}; Path=/; HttpOnly;{' Secure;' if access else ''} SameSite=Strict")])
+            self.send(200, json.dumps({} if access else {"page": keys.page()}), extra=[("Set-Cookie", f"soc={token}; Path=/; HttpOnly;{' Secure;' if access else ''} SameSite=Strict")])
 
         def do_POST(self):
             if keys and self.path == "/login" and (access or self.headers.get("Host") in allowed_hosts):
@@ -379,7 +380,7 @@ def make_handler(soc, access=None, port=None, lock=None):
                 if self.headers.get("X-SOC") != "1":
                     return self.json(403, {"error": "origen no permitido"})
                 if self.path == "/logout" and keys:
-                    keys.logout(keys.session(self.headers.get("Cookie")))
+                    keys.logout(keys.session(self.headers.get("Cookie")), self.headers.get("X-SOC-Page"))
                     return self.json(200, {"ok": True})
                 if self.path == "/api/alert":
                     d = json.loads(body)
@@ -492,6 +493,15 @@ def main():
         except (OSError, RuntimeError, ValueError) as e:
             print(f"No se pudo habilitar el acceso desde la red: {e}")
             return 1
+    road = None
+    if cfg["road_port"]:
+        try:
+            road = ThreadingHTTPServer(("127.0.0.1", cfg["road_port"]), BaseHTTPRequestHandler)
+        except OSError as e:
+            print(f"El puerto {cfg['road_port']} está ocupado ({e}). La carretera queda en http://127.0.0.1:{cfg['web_port']}/carretera")
+            if lock:  # quien lo ocupa podría imitar la pantalla de la clave
+                print("Con --clave no se abre así: cerrá lo que usa ese puerto, o cambiá road_port.")
+                return 1
     soc = Soc(cfg, not args.sin_proxy, not args.sin_avisos)
     httpd.RequestHandlerClass = make_handler(soc, lock=lock)
     for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
@@ -503,14 +513,11 @@ def main():
     print(f"  {len(soc.rules.rules)} reglas, {len(soc.iocs)} indicadores. Datos en {DATA}")
     if soc.rules.errors:
         print(f"  {len(soc.rules.errors)} reglas no se pudieron cargar: detalle con --check-rules")
-    if cfg["road_port"]:
-        try:
-            road = ThreadingHTTPServer(("127.0.0.1", cfg["road_port"]), make_handler(soc, port=cfg["road_port"], lock=lock))
-            threading.Thread(target=road.serve_forever, daemon=True).start()
-            start_url = f"http://127.0.0.1:{cfg['road_port']}"
-            print(f"Carretera en {start_url}")
-        except OSError as e:
-            print(f"El puerto {cfg['road_port']} está ocupado ({e}). La carretera queda en {start_url}/carretera")
+    if road:
+        road.RequestHandlerClass = make_handler(soc, port=cfg["road_port"], lock=lock)
+        threading.Thread(target=road.serve_forever, daemon=True).start()
+        start_url = f"http://127.0.0.1:{cfg['road_port']}"
+        print(f"Carretera en {start_url}")
     if lan:
         lan.RequestHandlerClass = make_handler(soc, access)
         threading.Thread(target=lan.serve_forever, daemon=True).start()
