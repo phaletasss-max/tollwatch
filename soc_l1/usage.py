@@ -167,7 +167,7 @@ class Usage:
                 continue
             cpu, mem, read, write = cpu / secs, mem / secs, read / secs, write / secs
             g.windows.append(mem)
-            if g.procs and g.owner == "usuario" and not g.soc and (cpu >= .5 or mem >= 500 or write >= 5 or g.growth):
+            if g.procs and g.owner in ("usuario", "admin") and not g.soc and (cpu >= .5 or mem >= 500 or write >= 5 or g.growth):
                 events.append(self._event(g, cpu, mem, read, write, now))
             if self._odd(g, cpu, mem):
                 g.odd_windows += 1

@@ -138,15 +138,10 @@ class Code:
         """Textos de conjuntos constantes que solo sirven para descartar. Si la comparación puede servir para elegir, no cuenta."""
         def terms(test, op):
             return [x for v in test.values for x in terms(v, op)] if isinstance(test, ast.BoolOp) and isinstance(test.op, op) else [test]
-
-        def leaves(b):
-            return isinstance(b, ast.Continue) or isinstance(b, ast.Raise) and not any(isinstance(x, ast.Call) for x in ast.walk(b)) \
-                or isinstance(b, ast.Return) and (b.value is None or isinstance(b.value, ast.Constant) and b.value.value in (None, False))
         tests = set()
-        for n in ast.walk(self.tree):
-            if isinstance(n, ast.If) and not n.orelse:
-                out = all(map(leaves, n.body))  # «if x in S: continue» descarta; «if x not in S: continue» elige
-                found = [(t, ast.In if out else ast.NotIn) for t in terms(n.test, ast.Or if out else ast.And)]
+        for n in ast.walk(self.tree):  # solo «if x in S: continue» y «[… if x not in S]»: con return o raise, quien llama puede hacer lo contrario
+            if isinstance(n, ast.If) and not n.orelse and all(isinstance(b, ast.Continue) for b in n.body):
+                found = [(t, ast.In) for t in terms(n.test, ast.Or)]
             elif isinstance(n, ast.comprehension):
                 found = [(t, ast.NotIn) for test in n.ifs for t in terms(test, ast.And)]
             else:

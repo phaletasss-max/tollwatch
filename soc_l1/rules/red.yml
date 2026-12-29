@@ -301,7 +301,7 @@ title: Programa que acepta conexiones de la red
 id: f83e5426-4401-5340-9893-9eacc7f231f2
 logsource: {category: listening_port}
 detection:
-  sel: {Protocol: tcp, Scope: red, Owner: usuario}
+  sel: {Protocol: tcp, Scope: red, Owner: [usuario, admin]}
   bad: {LocalPort: [1337, 4444, 4445, 5552, 6666, 7777, 12345, 31337, 54321]}
   shell: {ProcessName: [powershell.exe, pwsh.exe, cmd.exe, nc, nc.exe, ncat, ncat.exe, socat, bash, sh]}
   condition: sel and not bad and not shell
@@ -314,7 +314,7 @@ id: cfe3b032-6ee3-5909-b6f9-291050083eeb
 description: Un intérprete o netcat escucha en un puerto, o se usa un puerto típico de herramientas de ataque.
 logsource: {category: listening_port}
 detection:
-  base: {Protocol: tcp, Owner: usuario}
+  base: {Protocol: tcp, Owner: [usuario, admin]}
   bad: {LocalPort: [1337, 4444, 4445, 5552, 6666, 7777, 12345, 31337]}
   dev: {LocalPort: 54321, Scope: red}  # solo hacia la red: en local lo usa Supabase para desarrollar
   shell: {ProcessName: [powershell.exe, pwsh.exe, cmd.exe, nc, nc.exe, ncat, ncat.exe, socat, bash, sh]}

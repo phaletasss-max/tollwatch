@@ -7,7 +7,7 @@
 - Logos de lo que se ejecutó, cara y logo de la IA que lo abrió, y dorado para administrador, en la carretera, la red neuronal, el registro y la ficha.
 - Regla `SIS-007`: aviso leve cuando un programa tuyo se abre como administrador.
 - Seguridad: solo queda exento de alertas el proceso exacto del ayudante de la respuesta; los procesos vitales de Windows se reconocen por su ruta exacta;
-  `PY-022` (nivel 4) solo aplica si la lista de claves se usa claramente para descartar. Vuelve a avisar más alto por módulos que las clasifican, como el complemento `security-guidance`.
+  lo que corre como administrador pasa por las mismas reglas de puertos, firma y consumo; `PY-022` (nivel 4) solo aplica si la lista de claves se usa claramente para descartar. Vuelve a avisar más alto por módulos que las clasifican, como el complemento `security-guidance`.
 
 ## Hecho el 28/12/2026
 

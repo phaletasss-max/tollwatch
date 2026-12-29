@@ -133,7 +133,7 @@ class Tracker:
             self.active[key] = flow
             if pid in self.own_pids:
                 continue
-            if self.product == "windows" and p["path"] and not p["signer"] and p["owner"] == "usuario":
+            if self.product == "windows" and p["path"] and not p["signer"] and p["owner"] in ("usuario", "admin"):
                 self.unsigned.setdefault(p["path"], []).append((flow, p))
             self.detector.event(self.flow_event(flow, p), now, flow_id=flow["id"], replay=self.first)
         for key in set(self.active) - seen:
