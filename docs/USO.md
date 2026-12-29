@@ -313,7 +313,17 @@ node tools/corto/grabar.mjs narracion/corto-01 5
 ffmpeg -framerate 30 -i narracion/corto-01/cuadros/%04d.jpg -i narracion/corto-01/voz.mp3 -af apad,loudnorm=I=-16:TP=-1.5 -t 5 -c:v libx264 -crf 17 -pix_fmt yuv420p -c:a aac narracion/corto-01.mp4
 ```
 
-La escena está en `tools/corto/escena.js`. Se niega a grabar si no encuentra la demo, para que no se vean tus datos.
+Un video de varias escenas parte de un guion, como `narracion/video-final/guion.md`. Con la demo abierta:
+
+```sh
+python3 tools/corto/voces.py narracion/video-final --probar   # cuántos caracteres gastaría
+python3 tools/corto/voces.py narracion/video-final            # voz y tiempos
+node tools/corto/capturas.mjs narracion/video-final           # fotos del panel
+node tools/corto/grabar.mjs narracion/video-final final       # con «http://127.0.0.1:3054 30» al final graba solo una muestra
+ffmpeg -framerate 30 -i narracion/video-final/cuadros/%04d.jpg -i narracion/video-final/voz.mp3 -af loudnorm=I=-16:TP=-1.5 -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -ar 48000 narracion/video-final.mp4
+```
+
+Las escenas están en `tools/corto/escena.js` (el corto) y `tools/corto/final.js`. El grabador se niega a seguir si no encuentra la demo, para que no se vean tus datos.
 
 ## Que arranque con Windows
 

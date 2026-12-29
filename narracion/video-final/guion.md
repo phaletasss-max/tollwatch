@@ -1,60 +1,65 @@
-# Video final: qué es un SOC, en 77 segundos
+# Video final: TollWatch, de la carretera al SOC completo
 
-Estado: propuesta, falta aprobarla. Formato: 1920×1080, 30 cuadros por segundo, con subtítulos.
-Para quién: alguien que nunca usó un SOC. Una sola historia: qué pasó con `raro.exe`.
+Formato: 1920×1080, 30 cuadros por segundo, con subtítulos.
+Para quién: alguien que nunca usó un SOC, y también quien ya usa uno y quiere ver qué hay detrás.
 
-Las duraciones son estimadas, según el ritmo de los audios ya hechos. Al generar la voz, cada escena se ajusta a su audio.
-Voz nueva: 861 caracteres del plan. El gancho reutiliza el audio del corto.
+Orden: primero lo nuevo, que es la carretera y la red neuronal. Después, el sistema por dentro. Al final, el repositorio.
 
-| # | Tiempo | Dura | Escena | Qué se ve | Gesto de Claude |
-|---|---|---|---|---|---|
-| 1 | 0:00–0:05 | 5 s | Gancho | El corto que ya está hecho, tal cual: `raro.exe` cruza el control y explota. | duda → susto |
-| 2 | 0:05–0:14 | 9 s | Qué es un SOC | La explosión se congela y se rebobina. Claude queda al centro, con la carretera desenfocada atrás. | normal |
-| 3 | 0:14–0:27 | 13 s | La carretera | Carretera en marcha. Se resalta primero un auto, después los que salen y después los que entran. | normal, señala |
-| 4 | 0:27–0:37 | 10 s | El control | Acercamiento al control: la barrera se levanta y pasan dos autos con su tilde verde. | normal |
-| 5 | 0:37–0:46 | 9 s | Las señales | Tres incidentes, uno por frase: asaltante, choque y bomba. | duda → susto |
-| 6 | 0:46–0:55 | 9 s | El ataque | Vuelve `raro.exe`, con el equipaje en rojo. Aparecen dos carteles: «Sin firma» y «203.0.113.66 · en la lista». | duda |
-| 7 | 0:55–1:01 | 6 s | La ficha | Un cursor hace clic en el auto. Se abre la ficha de la demo y se resalta cada dato cuando se nombra. | normal, señala |
-| 8 | 1:01–1:09 | 8 s | La respuesta | Los tres botones de Responder se iluminan uno por uno. | normal |
-| 9 | 1:09–1:17 | 8 s | Cierre | Tres palabras grandes: MIRAR, ENTENDER, ACTUAR. Claude saluda y queda el nombre TollWatch. | normal, saluda |
+| # | Escena | Qué se ve | Gesto de Claude |
+|---|---|---|---|
+| 1 | Gancho | El corto de prueba, tal cual | duda → susto |
+| 2 | Qué es un SOC | Claude al centro, con la carretera atrás | normal |
+| 3 | La carretera | Autos que salen y entran, un choque y una bomba, cada uno cuando se nombra | normal → susto |
+| 4 | La red neuronal | La red en marcha. Un ataque la tiñe y se propaga | normal |
+| 5 | Para aprender | Las dos vistas, una al lado de la otra | normal |
+| 6 | Algo más profesional | Claude frena en seco y la carretera se abre como un telón: atrás está el panel | duda → normal |
+| 7 | Las alertas | El panel, y después la lista de alertas con una abierta | normal |
+| 8 | La respuesta | La ficha y los tres botones, uno por uno | normal |
+| 9 | Las reglas | La pestaña Reglas | normal |
+| 10 | Cierre | TollWatch, open source, y el pedido de comentar | normal, saluda |
 
 Todo sale de la demo, con datos inventados, y lleva el cartel «TollWatch · datos simulados».
-El video no dice que TollWatch bloquee ataques, porque no lo hace: avisa, y decide la persona.
+No se dice que TollWatch bloquee ataques, porque no lo hace: avisa, y decide la persona.
+Para publicarlo, el repositorio tiene que ser público: hoy es privado.
 
 # Lo que dice Claude
 
-## Gancho
+## Gancho | 5
 
 ¿SOC? ¿Suena complicado? ¡Mira! ¡Eso es un ataque!
 
 ## Qué es un SOC
 
-Calma, te lo explico rápido. Un SOC es un equipo que vigila computadoras para descubrir ataques a tiempo.
+Calma, te lo explico. Un SOC vigila computadoras para descubrir ataques a tiempo. Y TollWatch te lo muestra de una forma nueva.
 
 ## La carretera
 
-TollWatch hace eso en tu computadora, y lo muestra como una carretera. Cada auto es una conexión. Los que van a la derecha, salen. Los que van a la izquierda, entran.
+Esta es la carretera. Cada auto es una conexión: unos salen de tu equipo, y otros entran. Si choca, es una amenaza. Si explota, es crítico.
 
-## El control
+## La red neuronal
 
-En el medio está el control. Compara cada movimiento con ciento setenta y cinco reglas. Si ninguna salta, el auto sigue de largo.
+Y esta es la red neuronal. En el centro está tu equipo, y cada neurona es un programa. Si algo es peligroso, se enciende y se propaga.
 
-## Las señales
+## Para aprender
 
-¿Aparece un asaltante? Es sospechoso. ¿Choca? Es una amenaza. ¿Explota? Es crítico, y hay que verlo ya.
+Son dos formas didácticas de ver lo mismo, ideales si recién empiezas y quieres aprender.
 
-## El ataque
+## Algo más profesional
 
-Volvamos a raro punto exe. No tiene firma, y se conectó a una dirección que está en la lista de sitios maliciosos.
+¿Quieres algo más profesional? ¡Tranquilo, no es solo una carretera!
 
-## La ficha
+## Las alertas
 
-Le haces clic y ves su ficha: qué programa es, quién lo abrió y con quién habló.
+Por dentro funciona como un SOC de verdad, para tu computadora. Ordena las alertas por gravedad, te muestra la evidencia y te dice qué revisar.
 
 ## La respuesta
 
-TollWatch te avisa, pero la decisión es tuya: pausarlo, terminarlo, o ponerlo en cuarentena.
+Ves qué programa fue, quién lo abrió y con quién habló. Y tú decides: pausarlo, terminarlo, o ponerlo en cuarentena.
+
+## Las reglas
+
+Trae ciento setenta y cinco reglas, y las configuras tú: cambia su nivel, apágalas, o agrega las tuyas.
 
 ## Cierre
 
-¿Ves? Un SOC es mirar, entender y actuar. Y hoy ya diste el primer paso.
+Y es open source. Comenta TollWatch, y te paso el repositorio.

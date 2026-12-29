@@ -7,6 +7,9 @@
 | `ver-claude.html` | Abrilo con doble clic para ver los tres gestos |
 | `../tools/corto/voz.py` | Genera la voz y el tiempo de cada palabra |
 | `../tools/corto/escena.js` | La escena del corto: tráfico, ataque, subtítulos y cámara |
+| `../tools/corto/voces.py` | Lo mismo para un guion con varias escenas |
+| `../tools/corto/final.js` | El video final: cámara sobre el panel, recuadros, carteles, telón y red neuronal. Es el mejor ejemplo para copiar |
+| `../tools/corto/capturas.mjs` | Fotos del panel y la posición de lo que se resalta |
 | `../tools/corto/grabar.mjs` | Graba la escena cuadro por cuadro |
 
 Los comandos, en orden, están en [Un corto con Claude narrando](../docs/USO.md#un-corto-con-claude-narrando).

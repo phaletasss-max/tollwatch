@@ -45,6 +45,16 @@
 
 ## Falta hacer
 
+De la [evaluación](EVALUACION.md):
+
+- [ ] Notificación del sistema para las alertas altas y críticas: hoy solo se ven con la página abierta.
+- [ ] `PY-008` se dispara con el propio `__main__.py` de TollWatch.
+- [ ] `WEB-003` repite una alerta por cada descarga del mismo sitio.
+- [ ] El simulacro deja sus alertas abiertas y parecen reales: marcarlas como prueba.
+- [ ] Probar la detección con ataques hechos por terceros, en una máquina virtual.
+
+Lo demás:
+
 - [ ] Modo para aprender, pensado para principiantes: carriles por tipo de tráfico (web, descargas, administración remota, DNS), lecciones con ataques simulados
   y Claude explicando. El primer paso es el corto de `tools/corto`.
 - [ ] `NIX-001`, `NIX-002` y `NIX-005` también saltan con texto citado dentro de un comando, como los que arman los asistentes de programación.
