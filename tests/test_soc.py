@@ -1,5 +1,6 @@
 import base64
 import contextlib
+import hashlib
 import json
 import os
 import shutil
@@ -948,6 +949,33 @@ class IdentityTest(Base):
         for name in ("sudo", "conhost.exe", "fusermount3"):  # el nombre no exime a nadie
             self.assertIn("SIS-007", self.fired("process_creation", "", ProcessName=name, Image=name, Owner="admin"))
         self.assertNotIn("SIS-007", self.fired("process_creation", "", ProcessName="sudo", Image="sudo", Owner="usuario"))
+
+    def test_permitir_un_script_de_powershell_por_su_contenido(self):
+        shell = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+        with temp_dir() as d, unittest.mock.patch("soc_l1.collectors.windows.powershell", lambda: shell), \
+                unittest.mock.patch("soc_l1.collectors.windows.seen_from_here", lambda path: Path(d, path.rsplit("\\", 1)[-1])):
+            Path(d, "mio.ps1").write_text("tarea")
+            Path(d, "otro.ps1").write_text("otra")
+            c = WindowsCollector(Tracker("Windows", "windows", self.store, self.det), {"proxy_port": 8890, "interval": 2}, self.store, lambda *a: None)
+            c.handle({"t": "hello", "pid": 50, "profile": "", "appdata": "", "programdata": "", "documents": ""})
+            self.det.policy.set({"lists": [{"kind": "programa", "action": "permitir", "value": hashlib.sha256(b"tarea").hexdigest()}]})
+            pid = [100]
+
+            def count(cmd, path=shell):
+                pid[0] += 1
+                before = sum(a["count"] for a in self.store.query("SELECT count FROM alerts WHERE rule='PROC-003'"))
+                c.handle({"t": "proc", "pid": pid[0], "ppid": 1, "start": str(pid[0]), "name": "powershell.exe", "path": path, "cmd": cmd, "mine": True, "closed": False, "parent": "", "parent_path": "",
+                          "parent_cmd": "", "signer": "Microsoft", "boot": False})
+                return sum(a["count"] for a in self.store.query("SELECT count FROM alerts WHERE rule='PROC-003'")) - before
+            hidden = f'"{shell}" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass '
+            self.assertEqual(count(hidden + r'-File "C:\x\mio.ps1" -Vigilar'), 0)
+            for cmd, path in ((hidden + r'-File "C:\x\otro.ps1"', shell), (hidden + r'-Command "iex x" -File "C:\x\mio.ps1"', shell), (hidden + r'-Command x C:\x\mio.ps1', shell), (hidden + r'-File mio.ps1', shell),
+                              (hidden + r'-File "C:\x\mio.ps1"', r"C:\x\powershell.exe"), (hidden + r'-File "C:\x\no-existe.ps1"', shell)):
+                with self.subTest(cmd, path=path):
+                    self.assertEqual(count(cmd, path), 1)
+            Path(d, "mio.ps1").write_text("tarea cambiada")
+            self.assertEqual(count(hidden + r'-File "C:\x\mio.ps1"'), 1)
+            self.assertGreater(len(self.store.query("SELECT id FROM alerts WHERE rule='PROC-003'")), 2)  # una por script
 
     def test_macos(self):
         line = "{} {} {} Tue Dec 23 10:00:00 2026 {}\n".format

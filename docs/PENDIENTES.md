@@ -8,6 +8,7 @@
 - Regla `SIS-007`: aviso leve cuando un programa tuyo se abre como administrador.
 - Seguridad: solo queda exento de alertas el proceso exacto del ayudante de la respuesta; los procesos vitales de Windows se reconocen por su ruta exacta;
   lo que corre como administrador pasa por las mismas reglas de puertos, firma y consumo; `PY-022` (nivel 4) solo aplica si la lista de claves se usa claramente para descartar. Vuelve a avisar más alto por módulos que las clasifican, como el complemento `security-guidance`.
+- Un script de PowerShell abierto con `-File` se puede permitir por su huella, como los de Python. `PROC-003` ahora separa las alertas por script.
 
 ## Hecho el 28/12/2026
 

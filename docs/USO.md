@@ -236,6 +236,7 @@ En <http://127.0.0.1:3054/config>. Se aplica al instante, sin reiniciar.
 | Que 8080 no avise, porque es mi servidor de pruebas | Puertos: `8080`, Permitir |
 | Enterarme si alguien usa 3389 | Puertos: `3389`, Avisar, nivel 12 |
 | Enterarme de cualquier puerto nuevo | Puertos: «Avisar de todo puerto abierto que no permití» |
+| Que un script de Python o PowerShell mío no avise | Programas: su huella SHA-256, Permitir. Si el archivo cambia, vuelve a avisar |
 | Que la IP de un servidor conocido no avise | IPs y dominios: la IP, Permitir |
 
 Si dos reglas coinciden, gana «Avisar». Permitir un puerto no calla lo demás: si el programa hace algo peligroso, avisa igual.

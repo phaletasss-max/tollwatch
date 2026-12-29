@@ -33,7 +33,7 @@ detection:
   condition: all of them
 falsepositives: [Tareas programadas y lanzadores de aplicaciones]
 tags: [attack.execution, attack.defense-evasion, attack.t1059.001, attack.t1564.003]
-soc: {key: PROC-003, level: 9, title: "PowerShell oculto y sin restricciones, lanzado por {ParentName}"}
+soc: {key: PROC-003, level: 9, group: [ProcessName, ParentName, Script], title: "PowerShell oculto y sin restricciones, lanzado por {ParentName}"}
 ---
 title: Intérprete lanzado desde un programa de Office o PDF
 id: 9efde773-0800-5190-8bd2-19df4a8dc920

@@ -1,4 +1,5 @@
 """Windows: lanza el agente PowerShell (nativo o desde WSL) y traduce sus eventos."""
+import hashlib
 import json
 import os
 import re
@@ -60,6 +61,27 @@ def seen_from_here(path):
     raise ValueError("ruta no accesible desde el SOC")
 
 
+# powershell.exe [opciones que no ejecutan nada] -File "script" …
+PS_FILE = re.compile(r'^(?:"[^"]*"|\S+)(?:\s+-(?:NoProfile|NonInteractive|NoLogo|Sta|Mta|(?:WindowStyle|ExecutionPolicy)\s+\w+))*\s+-File\s+(?:"([^"]+)"|([^\s"]+))(?=\s|$)', re.I)
+
+
+def ps_script(p):
+    """Script que ejecuta un PowerShell, con su huella, para poder permitir ese contenido exacto. Vacío ante cualquier duda."""
+    m = PS_FILE.match(p["cmd"])
+    shell = re.sub(r"^/mnt/([a-z])/", r"\1:/", (powershell() or "").replace("\\", "/"), flags=re.I).lower()
+    if not m or not shell or p["path"].replace("\\", "/").lower() != shell:  # otro programa con ese nombre podría ejecutar cualquier cosa
+        return {}
+    path = m[1] or m[2]
+    if not re.match(r"^[A-Za-z]:[\\/]", path):
+        return {}
+    try:
+        with open(seen_from_here(path), "rb") as f:
+            data = f.read(5_000_001)
+    except (OSError, ValueError):
+        return {"Script": path}
+    return {"Script": path, **({"ScriptHash": hashlib.sha256(data).hexdigest()} if len(data) <= 5_000_000 else {})}
+
+
 class WindowsCollector(Collector):
     def __init__(self, tracker, cfg, store, on_ready):
         super().__init__("Windows", 5)
@@ -105,6 +127,7 @@ class WindowsCollector(Collector):
         elevated = ev.get("closed") and parent.get("owner") in ("usuario", "admin")
         p["owner"] = "usuario" if ev["mine"] else "admin" if elevated else "sistema"
         p.update(start=ev.get("start", ""), ppid=ev["ppid"], parent_id=parent.get("id"), local=seen_from_here, ai=ai_of(p, parent), elevated=ev.get("elevated"))
+        p["shown"] = ps_script(p)
         self.procs[ev["pid"]] = p
         if ev["pid"] != self.agent:
             self.tracker.own_pids.discard(ev["pid"])  # es un proceso nuevo: si el número era nuestro, se reutilizó
