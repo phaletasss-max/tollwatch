@@ -45,6 +45,8 @@
 
 ## Falta hacer
 
+- [ ] Modo para aprender, pensado para principiantes: carriles por tipo de tráfico (web, descargas, administración remota, DNS), lecciones con ataques simulados
+  y Claude explicando. El primer paso es el corto de `tools/corto`.
 - [ ] `NIX-001`, `NIX-002` y `NIX-005` también saltan con texto citado dentro de un comando, como los que arman los asistentes de programación.
   Por eso no están entre las reglas que cortan solas.
 - [ ] `RED-001` avisa una vez por IP: un servicio con muchas direcciones repite el aviso. No se agrupa por nombre porque lo define el dueño de la IP.

@@ -302,6 +302,19 @@ Firefox usa su propia lista de certificados y puede rechazarlo. Si un sitio deja
 El texto se envía a ElevenLabs: no pongas datos privados. ElevenLabs anunció que retira sus voces predeterminadas el 31/12/2026;
 si Adam deja de funcionar, elegí otra y ponela en `ELEVENLABS_VOICE`. **Grabá siempre con `python3 tools/demo.py`**, que usa datos inventados.
 
+### Un corto con Claude narrando
+
+Graba la carretera de la demo con un ataque simulado y un Claude animado que mueve la boca con la voz. Necesita Node 22, Chrome y ffmpeg.
+
+```sh
+python3 tools/demo.py                                                        # en otra ventana, con el SOC cerrado: usa los mismos puertos
+python3 tools/corto/voz.py narracion/corto-01 "¿SOC? ¿Suena complicado? ¡Mira! ¡Eso es un ataque!" 4.7
+node tools/corto/grabar.mjs narracion/corto-01 5
+ffmpeg -framerate 30 -i narracion/corto-01/cuadros/%04d.jpg -i narracion/corto-01/voz.mp3 -af apad,loudnorm=I=-16:TP=-1.5 -t 5 -c:v libx264 -crf 17 -pix_fmt yuv420p -c:a aac narracion/corto-01.mp4
+```
+
+La escena está en `tools/corto/escena.js`. Se niega a grabar si no encuentra la demo, para que no se vean tus datos.
+
 ## Que arranque con Windows
 
 No arranca solo. Si querés que lo haga al iniciar sesión, sin ser administrador:
