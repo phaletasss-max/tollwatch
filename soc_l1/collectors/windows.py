@@ -7,6 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from ..identity import ai_of
 from ..net import clean_ip
 from .base import NO_PROC, Collector
 from .logs import ssh_fields
@@ -64,7 +65,7 @@ class WindowsCollector(Collector):
         super().__init__("Windows", 5)
         self.tracker, self.cfg, self.store, self.on_ready = tracker, cfg, store, on_ready
         self.procs, self.proxy_clients, self.child, self.agent = {}, {}, None, 0
-        self.helpers = {}  # orden exacta de cada PowerShell que lanza la respuesta -> hasta cuándo se lo espera
+        self.helpers = {}  # orden exacta de cada PowerShell que lanza la respuesta -> quién dijo ser
 
     def tick(self):
         script = str(AGENT) if os.name == "nt" else subprocess.check_output(["wslpath", "-w", str(AGENT)], text=True).strip()
@@ -97,16 +98,21 @@ class WindowsCollector(Collector):
 
     def on_proc(self, ev):
         p = {k: ev[k] or "" for k in ("name", "path", "cmd", "parent", "parent_path", "parent_cmd", "signer")}
-        p["owner"] = "usuario" if ev["mine"] else "sistema"
-        p.update(start=ev.get("start", ""), ppid=ev["ppid"], parent_id=(self.procs.get(ev["ppid"]) or {}).get("id"), local=seen_from_here)
+        parent = self.procs.get(ev["ppid"]) or {}
+        if int(parent.get("start") or 0) > int(ev.get("start") or 0):
+            parent = {}  # el número del padre se reutilizó
+        # Windows no deja que un programa común mire a uno elevado: si está en esta sesión y lo abrió uno del usuario, corre como administrador
+        elevated = ev.get("closed") and parent.get("owner") in ("usuario", "admin")
+        p["owner"] = "usuario" if ev["mine"] else "admin" if elevated else "sistema"
+        p.update(start=ev.get("start", ""), ppid=ev["ppid"], parent_id=parent.get("id"), local=seen_from_here, ai=ai_of(p, parent), elevated=ev.get("elevated"))
         self.procs[ev["pid"]] = p
         if ev["pid"] != self.agent:
             self.tracker.own_pids.discard(ev["pid"])  # es un proceso nuevo: si el número era nuestro, se reutilizó
         if ev["ppid"] in self.tracker.own_pids and p["name"].lower() in ("conhost.exe", "csc.exe", "cvtres.exe"):  # consola y compilador del agente
             self.tracker.own_pids.add(ev["pid"])
         if self.helpers and p["path"] and p["path"].lower() == (self.procs.get(self.agent) or {}).get("path", "").lower():  # el mismo PowerShell que el agente
-            until = self.helpers.pop(" ".join(p["cmd"].replace('"', "").split()).partition(" ")[2], 0)
-            if until > time.time():
+            helper = self.helpers.get(" ".join(p["cmd"].replace('"', "").split()).partition(" ")[2])
+            if helper and helper.ready.wait(10) and helper.who == (ev["pid"], str(ev.get("start"))):  # puede verse antes de que se presente
                 self.tracker.own_pids.add(ev["pid"])
         self.tracker.process(p, ev["pid"], replay=ev["boot"])
 

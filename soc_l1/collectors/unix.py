@@ -14,6 +14,7 @@ except ImportError:  # Windows
     pwd = None
 
 from .. import tokens
+from ..identity import ai_of
 from ..net import clean_ip
 from .base import NO_PROC, Collector, file_name, process_fields
 
@@ -51,15 +52,18 @@ class UnixCollector(Collector):
     def __init__(self, name, tracker, cfg):
         super().__init__(name, cfg["interval"])
         self.tracker, self.procs, self.booted = tracker, {}, False
+        self.strangers = {}  # procesos de root que no abrió este usuario -> hasta cuándo ignorarlos
         tracker.own_pids = {os.getpid()}
 
     def scan(self):
         current = self.processes()
         fresh = [pid for pid, p in current.items() if self.procs.get(pid) is not p and (pid not in self.procs or "new" in p or self.procs[pid]["start"] != p["start"])]
-        self.procs, self.tracker.own_pids = current, self.own(current)
+        before, self.procs, self.tracker.own_pids = self.procs, current, self.own(current)
         for pid in sorted(fresh, key=lambda x: (current[x].get("ticks", 0), x)):  # primero los padres
             p, parent = current[pid], current.get(current[pid]["ppid"])
             p.pop("new", None)
+            old = before.get(pid) or {}
+            p["ai"] = ai_of(p, parent) or (old.get("ai", "") if old.get("start") == p["start"] else "")
             if pid in self.tracker.own_pids:
                 continue
             if parent:
@@ -161,15 +165,22 @@ class LinuxCollector(UnixCollector):
 
     def processes(self):
         out, me = {}, os.getuid()
+        if len(self.strangers) > 5000:
+            self.strangers.clear()
         for base in Path("/proc").iterdir():
             if not base.name.isdigit():
                 continue
             try:
-                if base.stat().st_uid != me:
+                uid, pid = base.stat().st_uid, int(base.name)
+                if uid != me and (uid or not me or self.strangers.get(pid, 0) > time.monotonic()):
                     continue
                 name, _, rest = (base / "stat").read_text(errors="replace").partition("(")[2].rpartition(")")
-                fields, pid = rest.split(), int(base.name)
-                old = self.procs.get(pid)
+                fields, old = rest.split(), self.procs.get(pid)
+                if uid != me and not (old and old["start"] == fields[19] and old["owner"] == "admin"):
+                    up = self.procs.get(int(fields[1])) or out.get(int(fields[1]))
+                    if not up or "Uid:\t" not in (status := (base / "status").read_text(errors="replace")) or status.split("Uid:\t")[1].split()[1] != "0":
+                        self.strangers[pid] = time.monotonic() + 1  # del sistema: no hace falta volver a mirarlo enseguida
+                        continue
                 try:
                     path = os.readlink(base / "exe")
                 except OSError:
@@ -185,7 +196,7 @@ class LinuxCollector(UnixCollector):
                     continue
                 argv = os.fsdecode(raw).rstrip("\0").split("\0")
                 out[pid] = {**NO_PROC, "name": file_name(path.removesuffix(" (deleted)")) or name, "path": path, "cmd": " ".join(argv).strip(),
-                            "ppid": int(fields[1]), "start": fields[19], "owner": "usuario", "ticks": int(fields[19]), "seen": time.monotonic(), "raw": raw,
+                            "ppid": int(fields[1]), "start": fields[19], "owner": "usuario" if uid == me else "admin", "elevated": uid == 0, "ticks": int(fields[19]), "seen": time.monotonic(), "raw": raw,
                             "argv": argv, "new": True, "tty": self.terminal(int(fields[4])), **self.surroundings(base)}
             except (OSError, IndexError, ValueError):
                 continue  # terminó mientras se leía
@@ -322,15 +333,18 @@ class LsofCollector(UnixCollector):
     @staticmethod
     def parse_ps(full, names, me):
         paths = {int(pid): path for pid, _, path in (l.strip().partition(" ") for l in names.splitlines()) if pid.isdigit()}
-        out = {}
-        for line in full.splitlines():
-            f = line.split(None, 8)  # pid ppid uid + 5 de lstart + comando
-            if len(f) < 9 or int(f[2]) != me:
+        out, rows = {}, [f for f in (line.split(None, 8) for line in full.splitlines()) if len(f) == 9]  # pid ppid uid + 5 de lstart + comando
+        mine, more = {int(f[0]) for f in rows if int(f[2]) == me}, True
+        while more and me:  # lo que corre como root pero abrió este usuario, por ejemplo con sudo
+            more = {int(f[0]) for f in rows if f[2] == "0" and int(f[1]) in mine} - mine
+            mine |= more
+        for f in rows:
+            if int(f[0]) not in mine:
                 continue
             pid = int(f[0])
             path = paths.get(pid, "").strip()
             out[pid] = {**NO_PROC, "name": file_name(path), "path": path, "cmd": f[8][:1000], "ppid": int(f[1]),
-                        "start": " ".join(f[3:8]), "owner": "usuario"}
+                        "start": " ".join(f[3:8]), "owner": "usuario" if int(f[2]) == me else "admin", "elevated": f[2] == "0"}
         return out
 
     def consumption(self):

@@ -11,7 +11,7 @@ FLOW_COLS = ("src proto dir laddr lport raddr rport scope host ptr pid proc path
              "signer owner state start end proc_id").split()
 HTTP_COLS = ("ts method scheme host port path status ctype size ms ip proc req_headers "
              "resp_headers flags tokens tls proc_id").split()
-PROC_COLS = "src pid ppid parent_id ts name path cmd parent owner user cwd tty origin tokens script signer".split()
+PROC_COLS = "src pid ppid parent_id ts name path cmd parent owner user cwd tty origin tokens script signer ai admin".split()
 ACTION_COLS = "ts action mode src proc_id pid name detail alert_id rule ok path vault sha256 perms restored".split()
 STATUSES = ("nueva", "en_curso", "escalada", "falso_positivo", "cerrada")
 REOPEN_AFTER = 3600
@@ -44,7 +44,7 @@ class Store:
                 self.db.execute(f"ALTER TABLE alerts ADD COLUMN {col}")
             self.db.execute(f"CREATE TABLE IF NOT EXISTS procs(id INTEGER PRIMARY KEY, {','.join(PROC_COLS)})")
             # `alert`: la de mayor nivel que produjo cada movimiento
-            for t, cols in (("flows", (*FLOW_COLS, "alert INT")), ("http", (*HTTP_COLS, "alert INT")), ("alerts", ("proc_id INT", "cat"))):
+            for t, cols in (("flows", (*FLOW_COLS, "alert INT")), ("http", (*HTTP_COLS, "alert INT")), ("alerts", ("proc_id INT", "cat")), ("procs", PROC_COLS)):
                 have = {r["name"] for r in self.db.execute(f"PRAGMA table_info({t})")}
                 for col in cols:
                     if col.split()[0] not in have:  # base creada por una versión anterior
@@ -277,7 +277,7 @@ class Store:
         assert table in ("flows", "http", "alerts")
         with self.lock:
             rows = self.db.execute(
-                f"SELECT * FROM (SELECT * FROM {table} WHERE rev>? ORDER BY rev DESC LIMIT ?) ORDER BY rev",
+                f"SELECT t.*, p.ai, p.admin, p.name AS program FROM (SELECT * FROM {table} WHERE rev>? ORDER BY rev DESC LIMIT ?) t LEFT JOIN procs p ON p.id=t.proc_id ORDER BY t.rev",
                 (rev, limit)).fetchall()
         return [dict(r) for r in rows]
 

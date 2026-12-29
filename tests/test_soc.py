@@ -5,6 +5,7 @@ import os
 import shutil
 import signal
 import socket
+import sqlite3
 import ssl
 import subprocess
 import sys
@@ -30,7 +31,8 @@ from soc_l1.mitre import TACTICS_OF, TECHNIQUES, pairs
 from soc_l1.net import Iocs, clean_ip, scope_of
 from soc_l1.playbooks import PLAYBOOKS
 from soc_l1.policy import validate
-from soc_l1.response import BRAKE, Refused, Responder, in_system
+from soc_l1.identity import ai_of
+from soc_l1.response import BRAKE, Helper, Refused, Responder, in_system
 from soc_l1.sigma import Rule, RuleError, RuleSet, severity
 from soc_l1.store import Store, ptr_domain
 from soc_l1.usage import EVERY, LEARN, WINDOW
@@ -483,12 +485,15 @@ class NoiseTest(Base):
 
     def test_lista_de_exclusion_en_un_modulo(self):
         ids = lambda code: {f["id"] for f in scripts.analyze(code, "m.py")["findings"]}
-        listed = "SKIP = frozenset(('id_rsa', '.netrc'))\nok = lambda n: n not in SKIP\n"
+        listed = "SKIP = frozenset(('id_rsa', '.netrc'))\nok = [n for n in names if n not in SKIP]\n"
         self.assertEqual(ids(listed), {"nombra_claves"})
         self.assertIn("PY-022", self.fired("script_execution", "", Indicators="nombra_claves"))
         self.assertEqual(ids(listed.split("\n")[0]), {"lee_credenciales"})  # no se sabe para qué la usa
-        self.assertEqual(ids(listed + "def f(n):\n    if n in SKIP:\n        return True"), {"nombra_claves"})
-        for more in ("print(open('/home/a/.ssh/id_rsa').read())", "if n in SKIP: shutil.copy(n, d)", "def f(n):\n    if n in SKIP:\n        return open(n).read()", "for n in SKIP: print(open(n).read())", "SKIP = other", "x = {open('.netrc').read()}"):
+        self.assertEqual(ids(listed + "for n in names:\n    if not n or n in SKIP:\n        continue\n    open(n)"), {"nombra_claves"})
+        for more in ("print(open('/home/a/.ssh/id_rsa').read())", "if n in SKIP: shutil.copy(n, d)", "def f(n):\n    if n in SKIP:\n        return open(n).read()", "for n in SKIP: print(open(n).read())",
+                     "for n in d:\n    if n not in SKIP: continue\n    open(n)", "def f(n):\n    if n in SKIP:\n        return n", "def f(n):\n    if n in SKIP:\n        return True",
+                     "for n in d:\n    if n in SKIP and x: continue\n    open(n)", "x = [n for n in d if not (n not in SKIP)]", "ok = lambda n: n not in SKIP",
+                     "for n in d:\n    if n not in SKIP: pass\n    else: open(n)", "SKIP = other", "x = {open('.netrc').read()}"):
             with self.subTest(more):
                 self.assertIn("lee_credenciales", ids(listed + more))
         self.assertIn("robo_y_envio", ids(listed + "import requests\nrequests.post('http://x.example', data=b'')"))
@@ -651,12 +656,14 @@ class CollectorTest(Base):
         c.handle({**base, "pid": 60, "name": "mimikatz.exe", "path": r"C:\x\mimikatz.exe", "cmd": "mimikatz"})
         c.handle({"t": "snap", "tcp": ["0.0.0.0|4444|0.0.0.0|0|2|60", "127.0.0.1|5555|127.0.0.1|8890|5|60"], "udp": ["0.0.0.0|53|60"], "pids": [60]})
         self.assertEqual({k: v["name"] for k, v in c.proxy_clients.items()}, {5555: "mimikatz.exe"})
-        # El ayudante de la respuesta queda exento una vez, y solo con su orden exacta; un número reutilizado deja de ser nuestro
+        # Solo queda exento el ayudante que se presentó, no quien copie su orden; un número reutilizado deja de ser nuestro
         c.on_proc({**base, "pid": 50, "name": "powershell.exe", "path": r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "cmd": "agente"})
         shell, order = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", r"-File D:\a b\windows_respond.ps1 -Mark ab"
-        c.helpers = {order: time.time() + 30}
+        c.helpers = {order: Helper()}
+        c.helpers[order].who = (72, "900")
+        c.helpers[order].ready.set()
         helper = {**base, "name": "powershell.exe", "path": shell, "cmd": f'"{shell}" -File "D:\\a b\\windows_respond.ps1" -Mark ab'}
-        for pid, change, own in ((70, {"cmd": "powershell -enc AAAA ab"}, False), (71, {"path": r"C:\x" + shell[2:]}, False), (72, {}, True), (73, {}, False), (72, {"cmd": "otro"}, False), (50, {"cmd": "agente"}, True)):
+        for pid, change, own in ((70, {"cmd": "powershell -enc AAAA ab"}, False), (71, {"path": r"C:\x" + shell[2:]}, False), (72, {"start": "901"}, False), (72, {"start": "900"}, True), (73, {"start": "900"}, False), (72, {"cmd": "otro"}, False), (50, {"cmd": "agente"}, True)):
             c.on_proc({**helper, "pid": pid, "mine": False, **change})
             self.assertEqual(pid in t.own_pids, own, (pid, change))
         log = {"t": "log", "channel": "Microsoft-Windows-Windows Defender/Operational", "id": 5001, "rec": 10, "pid": 1, "provider": "x", "ts": time.time(), "fields": {}}
@@ -908,6 +915,53 @@ class ResponseTest(Base):
         self.assertEqual((self.actions(5)[0], z.poll()), (("freno", 0), None))
 
 
+class IdentityTest(Base):
+    """Qué maneja cada vehículo: IA y permisos."""
+
+    def test_ia(self):
+        p = lambda name, path="", cmd="": {**NO_PROC, "name": name, "path": path, "cmd": cmd}
+        for got, want in ((p("claude.exe"), "claude"), (p("node", "/usr/bin/node", "node /usr/lib/node_modules/@openai/codex/bin/codex.js"), "openai"), (p("codex"), "openai"),
+                          (p("node", "/usr/bin/node", "node /usr/local/bin/gemini -p x"), "gemini"), (p("opencode-cli.exe"), "opencode"), (p("Cursor.exe"), "cursor"), (p("2.1.0", "/home/a/.local/share/claude/versions/2.1.0"), "claude"),
+                          (p("grep", "/usr/bin/grep", "grep @openai/codex x"), ""), (p("python3", "/usr/bin/python3", "python3 claude.py"), ""), (p("notepad.exe"), "")):
+            with self.subTest(got["cmd"] or got["name"]):
+                self.assertEqual(ai_of(got), want)
+        self.assertEqual((ai_of(p("bash"), {"ai": "claude"}), ai_of(p("codex"), {"ai": "claude"})), ("claude", "openai"))
+
+    def test_windows(self):
+        c = WindowsCollector(Tracker("Windows", "windows", self.store, self.det), {"proxy_port": 8890, "interval": 2}, self.store, lambda *a: None)
+        c.handle({"t": "hello", "pid": 50, "profile": "", "appdata": "", "programdata": "", "documents": ""})
+        ev = {"t": "proc", "cmd": "", "parent": "", "parent_path": "", "parent_cmd": "", "signer": "Acme", "boot": False, "mine": True, "closed": False}
+        for pid, up, start, name, more in ((1, 0, 10, "claude.exe", {}), (2, 1, 20, "cmd.exe", {}), (3, 2, 30, "python.exe", {}), (4, 2, 40, "powershell.exe", {"mine": False, "closed": True}),
+                                           (5, 4, 50, "java.exe", {"mine": False, "closed": True}), (6, 99, 60, "winlogon.exe", {"mine": False, "closed": True}), (7, 2, 15, "viejo.exe", {"mine": False, "closed": True}),
+                                           (8, 2, 70, "ajeno.exe", {"mine": False})):
+            c.handle({**ev, "pid": pid, "ppid": up, "start": str(start), "name": name, "path": "C:\\x\\" + name, **more})
+        self.assertEqual([(p["owner"], p["ai"]) for p in c.procs.values()], [("usuario", "claude")] * 3 + [("admin", "claude")] * 2 + [("sistema", "")] * 2 + [("sistema", "claude")])
+        rows = {r["name"]: (r["ai"], r["admin"]) for r in self.store.query("SELECT * FROM procs")}
+        self.assertEqual((rows["python.exe"], rows["powershell.exe"], "winlogon.exe" in rows), (("claude", 0), ("claude", 1), False))
+        self.store.add_flow({"src": "Windows", "proc": "powershell.exe", "proc_id": c.procs[4]["id"], "start": 1})
+        self.assertEqual([(f["ai"], f["admin"], f["program"]) for f in self.store.since("flows", 0)], [("claude", 1, "powershell.exe")])
+        a = self.alerts()
+        self.assertEqual((a["SIS-007"]["level"], a["SIS-007"]["count"]), (3, 1))
+
+    def test_macos(self):
+        line = "{} {} {} Tue Dec 23 10:00:00 2026 {}\n".format
+        rows = line(10, 1, 501, "/bin/zsh") + line(11, 10, 0, "sudo id") + line(12, 11, 0, "/usr/bin/id") + line(13, 1, 0, "/sbin/launchd") + line(14, 10, 502, "/bin/otro")
+        procs = LsofCollector.parse_ps(rows, "10 /bin/zsh\n11 /usr/bin/sudo\n12 /usr/bin/id\n", 501)
+        self.assertEqual({k: p["owner"] for k, p in procs.items()}, {10: "usuario", 11: "admin", 12: "admin"})
+
+    def test_base_anterior(self):
+        with temp_dir() as d:
+            db = sqlite3.connect(Path(d, "x.db"))
+            db.execute("CREATE TABLE procs(id INTEGER PRIMARY KEY, src, pid, ppid, parent_id, ts, name, path, cmd, parent, owner, user, cwd, tty, origin, tokens, script, signer)")
+            db.execute("INSERT INTO procs(name) VALUES('viejo')")
+            db.commit()
+            db.close()
+            s = Store(Path(d, "x.db"))
+            s.add_proc({"name": "a", "ai": "claude", "admin": 1})
+            self.assertEqual([(r["name"], r["ai"], r["admin"]) for r in s.query("SELECT * FROM procs ORDER BY id")], [("viejo", None, None), ("a", "claude", 1)])
+            s.db.close()
+
+
 class ProtectedTest(Base):
     def test_programas_que_no_se_tocan(self):
         """Solo decide; no actúa sobre nada."""
@@ -925,10 +979,11 @@ class ProtectedTest(Base):
         with self.assertRaisesRegex(Refused, "TollWatch"):
             names((9, 1, r"C:\x\powershell.exe"))
         self.assertEqual(names((5, 1, r"C:\Users\x\explorer.exe")), ["explorer.exe"])  # se hace pasar por el del sistema
-        self.assertEqual(names((5, 1, r"C:\Windows\System32\otra\svchost.exe")), ["svchost.exe"])
+        for path in (r"C:\Windows\System32\otra\svchost.exe", r"C:\Windows\System32\explorer.exe", r"C:\Windows\svchost.exe", r"C:\Windows\System32\lxss:x\wslhost.exe"):
+            self.assertEqual(names((5, 1, path)), [path.rsplit("\\", 1)[-1]])
         self.assertEqual(names((5, 1, r"C:\x\a.exe"), (6, 5, r"C:\x\b.exe"), (7, 5, r"C:\Windows\System32\svchost.exe"), (9, 5, r"C:\x\c.exe"), (8, 1, r"C:\x\d.exe")), ["a.exe", "b.exe"])
         self.assertEqual([in_system(x) for x in (r"C:\Windows\a", "/mnt/c/Program Files (x86)/a", "/usr/bin/a", "/home/a/usr/bin/a", r"D:\juegos\a", "/mnt/d/a", r"Z:\Windows\explorer.exe", r"C:\Windows\Temp\svchost.exe",
-                                                         r"C:\Windows\System32\spool\drivers\color\a.exe")], [True] * 3 + [False] * 6)
+                                                         r"C:\Windows\System32\spool\drivers\color\a.exe", r"C:\Windows\Tasks:a.exe")], [True] * 3 + [False] * 7)
 
 
 @unittest.skipUnless(os.name == "nt", "agente de Windows")
@@ -949,6 +1004,7 @@ class WindowsResponseTest(unittest.TestCase):
                     return log.stat().st_size > before
                 self.assertTrue(beats())
                 self.assertEqual((run("terminar", str(int(start) + 1)), child.poll()), ("ya no existe", None))  # otro programa con el mismo número
+                self.assertTrue(all(h.who and h.who[0] != child.pid for h in c.helpers.values()))
                 self.assertEqual((run("pausar"), beats()), ("ok", False))
                 self.assertEqual((run("reanudar"), beats()), ("ok", True))
                 self.assertEqual(run("terminar"), "ok")

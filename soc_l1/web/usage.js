@@ -39,7 +39,7 @@ DETAIL.usage = u => {
   const learning = `Aprendiendo lo habitual: ${u.learned} %`;
   return [el('h2', {}, u.name), ...u.why.map(x => el('p', { class: USAGE_STATE[u.state][1] }, x)),
     dl([['Estado', USAGE_STATE[u.state][0]], ['CPU', pct(u.cpu) + ' del equipo'], ['Memoria', `${mega(u.mem)} (${pct(u.mem_pct)})`], ['Lee', rate(u.read)], ['Escribe', rate(u.write)],
-      ['Dueño', u.owner === 'usuario' ? 'Este usuario' : 'Sistema u otro usuario'], ['Firma', u.signer], ['Ruta', u.path, 'mono'], ['Origen', u.src]]),
+      ['Dueño', u.owner === 'usuario' ? 'Este usuario' : u.owner === 'admin' ? 'Este usuario, como administrador' : 'Sistema u otro usuario'], ['Firma', u.signer], ['Ruta', u.path, 'mono'], ['Origen', u.src]]),
     ...(d ? [
       ...block('CPU en la última hora (%)', u.usual_cpu == null ? learning : `Línea punteada: hasta ${pct(u.usual_cpu)}, lo habitual.`, 'cpu', u.usual_cpu),
       ...block('Memoria en la última hora (MB)', u.usual_mem == null ? null : `Línea punteada: hasta ${mega(u.usual_mem)}, lo habitual.`, 'mem', u.usual_mem),

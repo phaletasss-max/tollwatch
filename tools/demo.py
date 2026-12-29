@@ -34,6 +34,12 @@ def discover(self):
     d, base = self.detector, {"src": "Windows", "proto": "tcp", "dir": "out", "laddr": "192.0.2.5", "lport": 50000, "raddr": "198.51.100.8", "rport": 443,
         "scope": "publica", "host": "", "ptr": "", "pid": 10, "proc": "chrome.exe", "path": r"C:\App\a.exe", "cmd": "", "parent": "explorer.exe (4)", "signer": "Acme", "owner": "usuario", "state": "CERRADA"}
     P = [("chrome.exe", "a.example.net", 30), ("chrome.exe", "x.example.org", 8), ("Teams.exe", "b.example.com", 12), ("code.exe", "c.example.dev", 6), ("node.exe", "e.example.io", 5), ("raro.exe", "f.vps-x.net", 2)]
+    # Programas inventados con lo que los distingue: con qué corren, qué IA los abrió y si son de administrador
+    who = lambda name, **more: self.store.add_proc({**NO_PROC, "src": "Windows", "pid": 99999900, "ppid": 4, "ts": now, "name": name, "owner": "usuario", "tokens": "[]", **more})
+    L = [("python.exe", "paquetes.example", who("python.exe", ai="claude")), ("java.exe", "repo.example", who("java.exe")), ("powershell.exe", "descargas.example", who("powershell.exe", admin=1)),
+         ("cmd.exe", "archivos.example", who("cmd.exe", ai="opencode", admin=1)), ("claude.exe", "api.example", who("claude.exe", ai="claude")), ("python.exe", "datos.example", who("python.exe"))]
+    for proc, ptr, pid in L:
+        self.store.add_flow({**base, "proc": proc, "ptr": ptr, "proc_id": pid, "start": now - 200, "end": now - 190})
     for _ in range(500):
         proc, ptr, _w = random.choices(P, [p[2] for p in P])[0]
         st = now - random.random() ** 2 * 3500
@@ -92,7 +98,10 @@ def discover(self):
         while True:
             time.sleep(rng.random() * 1.6)
             t, roll = time.time(), rng.random()
-            if roll < .82:
+            if roll > .45 and roll < .82:
+                proc, ptr, pid = rng.choice(L)
+                self.store.add_flow({**base, "proc": proc, "ptr": ptr, "proc_id": pid, "start": t, "end": t + 1})
+            elif roll < .82:
                 proc, ptr, _ = rng.choice(P[:5])
                 inbound = roll < .18
                 self.store.add_flow({**base, "proc": "svchost.exe" if inbound else proc, "dir": "in" if inbound else "out", "scope": "lan" if inbound else "publica",

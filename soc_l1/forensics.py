@@ -129,7 +129,7 @@ def build(soc, kind, rid):
         times = [r["t"] for r in s.query("SELECT start t FROM flows WHERE raddr=? AND proc=? ORDER BY start DESC LIMIT 12", ip, base["proc"])] if flow else [http["ts"]]
     return {
         "now": time.time(), "alert": alert and {k: alert[k] for k in ("id", "rule", "level", "sev", "title", "status")},
-        "chain": [{k: p[k] for k in ("pid", "ts", "name", "path", "cmd", "user", "cwd", "tty", "origin", "parent", "src")} for p in chain],
+        "chain": [{k: p[k] for k in ("pid", "ts", "name", "path", "cmd", "user", "cwd", "tty", "origin", "parent", "src", "ai", "admin")} for p in chain],
         "origin": next((p["origin"] for p in chain if p["origin"]), "") or ev.get("Origin", ""),
         "exe": {**file_print(path, src), "signer": signer} if path or me else None, "script": script, "tokens": tokens,
         "tls": json.loads(http["tls"]) if http and http.get("tls") else None,

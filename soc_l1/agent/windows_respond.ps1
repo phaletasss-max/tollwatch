@@ -1,8 +1,11 @@
 # Pausa, reanuda o termina procesos de este usuario. Sin admin. Lo lanza response.py y responde "pid resultado" por linea.
 param([Parameter(Mandatory)][ValidateSet('terminar', 'pausar', 'reanudar')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^\d+:\d+(,\d+:\d+)*$')][string]$Targets, [string]$Mark)
+$env:PSModulePath = "$PSHOME\Modules"  # ningun modulo de carpetas que otro programa pueda modificar
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
+$me = [Diagnostics.Process]::GetCurrentProcess()
+[Console]::WriteLine("soy $PID $($me.StartTime.ToFileTimeUtc())"); [Console]::Out.Flush()
 
 if ($Action -ne 'terminar') {
     $nt = Add-Type -Name Nt -Namespace Soc -PassThru -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(System.IntPtr h); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(System.IntPtr h);'

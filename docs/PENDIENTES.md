@@ -1,6 +1,13 @@
 # Pendientes
 
-**Quedamos acá: 28/12/2026.** Todo lo hecho hasta esta fecha está en `main`.
+**Quedamos acá: 29/12/2026.** Todo lo hecho hasta esta fecha está en `main`.
+
+## Hecho el 29/12/2026
+
+- Logos de lo que se ejecutó, cara y logo de la IA que lo abrió, y dorado para administrador, en la carretera, la red neuronal, el registro y la ficha.
+- Regla `SIS-007`: aviso leve cuando un programa tuyo se abre como administrador.
+- Seguridad: solo queda exento de alertas el proceso exacto del ayudante de la respuesta; los procesos vitales de Windows se reconocen por su ruta exacta;
+  `PY-022` (nivel 4) solo aplica si la lista de claves se usa claramente para descartar. Vuelve a avisar más alto por módulos que las clasifican, como el complemento `security-guidance`.
 
 ## Hecho el 28/12/2026
 
@@ -26,6 +33,7 @@
 
 ## Falta probar
 
+- [ ] El dorado en Windows con un programa abierto de verdad como administrador: esta cuenta no puede hacerlo. Está probado con datos simulados.
 - [ ] `HTTPS-desactivar.cmd` real, sobre la activación que ya se hizo.
 - [ ] El panel desde un celular real. Con WSL hay que abrir antes el firewall de Hyper-V, que requiere administrador ([cómo](USO.md#desde-el-celular)).
 - [ ] Las reglas de consumo con varios días de uso real. Con una hora y media, 153 de 165 programas ya tenían su valor habitual y solo avisó

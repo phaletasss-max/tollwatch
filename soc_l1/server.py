@@ -45,7 +45,7 @@ STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/carretera": ("road.html", "text/html"), "/road.js": ("road.js", "text/javascript"), "/road.css": ("road.css", "text/css"),
           "/forensics.js": ("forensics.js", "text/javascript"), "/config": ("config.html", "text/html"),
           "/config.js": ("config.js", "text/javascript"), "/config.css": ("config.css", "text/css"),
-          "/neural.js": ("neural.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+          "/neural.js": ("neural.js", "text/javascript"), "/logos.js": ("logos.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
 PUBLIC = {"/login": ("login.html", "text/html"), "/login.js": ("login.js", "text/javascript"), "/style.css": STATIC["/style.css"]}
 SLA_MINUTES = {"critica": 15, "alta": 60, "media": 480, "baja": 1440}
 FEEDS = {"feodo": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",

@@ -104,7 +104,7 @@ function renderLog() {
   document.querySelector('#log tbody').replaceChildren(...rows.map(e => {
     const m = e.move;
     return el('tr', { tabindex: 0, 'data-id': e.id, 'aria-selected': chosen === m, onclick: () => choose(m), onkeydown: ev => { if (ev.key === 'Enter') choose(m); } },
-      el('td', { class: 'num' }, clock(e.t)), el('td', {}, el('span', { class: 'res' }, icon(e.result), RESULT[e.result].name)), el('td', {}, m.who),
+      el('td', { class: 'num' }, clock(e.t)), el('td', {}, el('span', { class: 'res' }, icon(e.result), RESULT[e.result].name)), el('td', {}, ...lookIcons(m), m.who, lookOf(m).admin ? el('span', { class: 'gold' }, ' · admin') : null),
       el('td', {}, wayText(m)), el('td', { class: 'mono' }, peerText(m) || m.src), el('td', { class: 'num' }, e.n > 1 ? `×${e.n}` : ''));
   }));
   if (focusRow) [...document.querySelectorAll('#log tbody tr')].find(r => r.dataset.id === focusRow)?.focus({ preventScroll: true });
@@ -122,27 +122,33 @@ function renderSide() {
   const m = chosen;
   const guide = () => el('ul', { class: 'guide' }, ...KINDS.map(k => el('li', {}, el('span', { class: 'res' }, icon(k), neural ? NEURON[k] : RESULT[k].what), el('small', {}, `${RESULT[k].name}. ${RESULT[k].why}`),
     el('button', { class: 'mini', onclick: () => sample(k), 'aria-label': 'Ver ejemplo: ' + (neural ? NEURON[k] : RESULT[k].what) }, 'Ver ejemplo'))));
+  const looks = [['Python', { run: 'python' }], ['PowerShell', { run: 'powershell' }], ['CMD', { run: 'cmd' }], ['Java', { run: 'java' }], ['Web', { run: 'html' }], ['Claude abrió Python', { run: 'python', ai: 'claude' }],
+    ['PowerShell como admin', { run: 'powershell', admin: true }], ['Claude abrió CMD como admin', { run: 'cmd', ai: 'claude', admin: true }]];
+  const drivers = () => [el('h3', {}, 'Quién lo maneja'), el('p', {}, neural ? 'El logo dice con qué se ejecutó. Si lo abrió una IA, lleva también el suyo. Dorado: corre como administrador.'
+    : 'El logo de la puerta dice con qué se ejecutó. Si lo abrió una IA, el auto tiene cara y lleva también el logo de esa IA. Dorado: corre como administrador.'),
+    el('div', { class: 'looks' }, ...looks.map(([name, look]) => el('button', { class: 'mini', onclick: () => sample('pasa', { run: null, ai: null, admin: false, ...look }) }, name)))];
   const caution = el('p', { class: 'dim' }, 'Detectar no es frenar: para pausar o terminar un programa, abrí su ficha y usá Responder. Y «pasó» quiere decir que ninguna regla lo marcó, no que sea seguro.');
   if (!m && neural) return $('side').replaceChildren(el('h2', {}, 'Cómo leerla'),
     el('p', {}, 'Al centro está tu equipo. Cada neurona es un programa y las de afuera son los equipos con los que habla. Tocá cualquiera para ver su ficha.'), guide(),
     el('p', {}, 'Pulsos: van hacia afuera si algo sale, y hacia el centro si entra.'),
     el('p', {}, 'Tamaño: la RAM que usa el programa. Brillo: su CPU. El anillo del centro es la CPU del equipo.'),
-    el('p', {}, 'Línea de puntos: un programa abrió al otro. Se ven los últimos 15 minutos, primero lo más grave.'), caution);
+    el('p', {}, 'Línea de puntos: un programa abrió al otro. Se ven los últimos 15 minutos, primero lo más grave.'), ...drivers(), caution);
   if (!m) return $('side').replaceChildren(el('h2', {}, 'Cómo leerla'),
     el('p', {}, 'Los que van a la derecha salen de tu equipo; los que van a la izquierda entran. Todos pasan por el control del SOC.'),
     guide(),
     el('p', {}, 'Auto: conexión. Moto: petición web. Camión: algo que pasó dentro del equipo, como un programa, un archivo o un inicio de sesión.'),
     el('p', {}, 'Equipaje: la RAM y la CPU que usa ahora el programa. Las valijas crecen con el consumo y son rojas si está fuera de lo habitual. Va sin equipaje lo que ya terminó o no se sabe de qué programa es.'),
+    ...drivers(),
     el('h3', {}, 'El paisaje'),
     el('p', {}, 'Nubes, lluvia o tormenta: en los últimos 15 minutos hubo una alerta media, alta o crítica que sigue abierta. El humo de la casa crece con la CPU, y es negro si un programa consume fuera de lo habitual. La patrulla llega a lo que conviene revisar pronto.'),
     caution);
   const r = resultOf(m), a = alertOf(m), f = m.kind === 'auto' && !m.sample ? m.row : {}, file = el('div', {}, m.sample ? '' : el('p', { class: 'dim' }, 'Buscando de dónde vino…'));
   if (!m.sample) fillFile(m, file);
-  const load = usageOf(m);
-  const pairs = [['Tipo', KIND[m.kind]], ['Sentido', wayText(m)], ['Con quién', peerText(m)], ['IP', f.raddr],
+  const load = usageOf(m), look = lookOf(m);
+  const pairs = [['Tipo', KIND[m.kind]], ['Se ejecutó con', look.run && LOGOS[look.run].name], ['Lo abrió', look.ai && (look.ai === 'ia' ? 'Un asistente de IA' : `${LOGOS[look.ai].name} (IA)`)], ['Permisos', look.admin && el('span', { class: 'gold' }, 'Administrador')], ['Sentido', wayText(m)], ['Con quién', peerText(m)], ['IP', f.raddr],
     ['Red', { publica: 'Internet', lan: 'Red local' }[m.net]], ['Equipo', m.src], ['Consumo', load && `CPU ${cpuText(load)} · RAM ${memText(load)}${load.odd ? ', fuera de lo habitual' : ''}`], ['Firma', f.signer], ['Ruta', f.path], ['Comando', f.cmd], ['Hora', clock(m.t)]].filter(p => p[1] && !(m.kind === 'auto' && !m.sample && ['Ruta', 'Comando', 'Firma', 'IP', 'Red'].includes(p[0])));
   $('side').replaceChildren(...[el('button', { class: 'close', onclick: () => choose(null) }, 'Volver a la guía'),
-    el('h2', {}, m.who), el('p', { class: 'res' }, icon(r), RESULT[r].name + (a ? ` (nivel ${a.level} de 15)` : '')),
+    el('h2', {}, ...lookIcons(m), m.who), el('p', { class: 'res' }, icon(r), RESULT[r].name + (a ? ` (nivel ${a.level} de 15)` : '')),
     m.sample && el('p', {}, 'Esto es un ejemplo. No quedó en el registro.'),
     a && m.kind !== 'camion' && el('p', {}, a.title), a && el('p', {}, a.detail), a?.status === 'falso_positivo' && el('p', { class: 'dim' }, 'Lo marcaste como falso positivo.'),
     el('dl', {}, ...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
@@ -502,12 +508,12 @@ function gateFront(now) {
 /* Vehículos de costado: origen en el piso, entre las ruedas, y el frente a la derecha. */
 const nose = y => `L30,${y}Q34.5,${y + 1.5} 34.5,-10L34.5,-7Q34,-5 31,-5L-31,-5Q-34.5,-5 -34.5,-8Z`;
 const BODIES = [  // techo, silueta y vidrios: sedán, compacto, todoterreno, furgoneta y camioneta
-  { roof: -31, body: 'M-34.5,-8L-34,-17Q-32,-19.5 -25,-20Q-16,-30.5 -7,-31L4,-31Q12,-30.5 19,-20' + nose(-17.5), glass: ['M-20,-20Q-14,-27.5 -7,-28.4L-3,-28.4L-3,-20Z', 'M0,-20L0,-28.4L4,-28.4Q10,-28 15.5,-20Z'] },
-  { roof: -32, body: 'M-32,-8L-32.5,-19Q-30,-31 -21,-32L2,-32Q10,-31.5 18,-20.5' + nose(-17.5), glass: ['M-27.5,-20Q-25.5,-28.6 -20,-29.3L-7,-29.3L-7,-20Z', 'M-4,-20L-4,-29.3L2,-29.3Q8.5,-29 14.5,-20Z'] },
-  { roof: -36, body: 'M-34.5,-8L-34.5,-21Q-33,-34.5 -29,-36L4,-36Q11,-35.5 17.5,-23.5' + nose(-20.5), glass: ['M-30,-23Q-29,-32 -26,-33L-13,-33L-13,-23Z', 'M-10,-23L-10,-33L3,-33Q8.5,-32.5 13.5,-23Z'] },
-  { roof: -40, body: 'M-35,-8L-35.5,-36Q-35.5,-40 -31,-40L11,-40Q19,-39.5 26,-23' + nose(-19), glass: ['M6,-24L6,-36L11,-36Q16,-35.5 21,-24Z'] },
-  { roof: -32, body: 'M-34.5,-8L-34.5,-20.5L-6,-20.5L-3,-31.5Q-2,-32.5 0,-32.5L9,-32.5Q14,-32 19.5,-20.5' + nose(-18.5), glass: ['M-1.5,-21L0.5,-29.6L8.5,-29.6Q12,-29 16,-21Z'] },
-].map(b => ({ roof: b.roof, body: new Path2D(b.body), glass: b.glass.map(p => new Path2D(p)) }));
+  { roof: -31, face: [-13, -30, 26, 10.5], body: 'M-34.5,-8L-34,-17Q-32,-19.5 -25,-20Q-16,-30.5 -7,-31L4,-31Q12,-30.5 19,-20' + nose(-17.5), glass: ['M-20,-20Q-14,-27.5 -7,-28.4L-3,-28.4L-3,-20Z', 'M0,-20L0,-28.4L4,-28.4Q10,-28 15.5,-20Z'] },
+  { roof: -32, face: [-22, -30.5, 30, 11], body: 'M-32,-8L-32.5,-19Q-30,-31 -21,-32L2,-32Q10,-31.5 18,-20.5' + nose(-17.5), glass: ['M-27.5,-20Q-25.5,-28.6 -20,-29.3L-7,-29.3L-7,-20Z', 'M-4,-20L-4,-29.3L2,-29.3Q8.5,-29 14.5,-20Z'] },
+  { roof: -36, face: [-25, -34.5, 32, 12], body: 'M-34.5,-8L-34.5,-21Q-33,-34.5 -29,-36L4,-36Q11,-35.5 17.5,-23.5' + nose(-20.5), glass: ['M-30,-23Q-29,-32 -26,-33L-13,-33L-13,-23Z', 'M-10,-23L-10,-33L3,-33Q8.5,-32.5 13.5,-23Z'] },
+  { roof: -40, face: [-14, -37.5, 32, 14], body: 'M-35,-8L-35.5,-36Q-35.5,-40 -31,-40L11,-40Q19,-39.5 26,-23' + nose(-19), glass: ['M6,-24L6,-36L11,-36Q16,-35.5 21,-24Z'] },
+  { roof: -32, face: [-4, -31.5, 21, 11], body: 'M-34.5,-8L-34.5,-20.5L-6,-20.5L-3,-31.5Q-2,-32.5 0,-32.5L9,-32.5Q14,-32 19.5,-20.5' + nose(-18.5), glass: ['M-1.5,-21L0.5,-29.6L8.5,-29.6Q12,-29 16,-21Z'] },
+].map(b => ({ roof: b.roof, face: b.face, body: new Path2D(b.body), glass: b.glass.map(p => new Path2D(p)) }));
 function wheel(x, roll, r = 7) {
   disc(x, 1 - r, r, '#14181b'); disc(x, 1 - r, r * .58, '#aab3b8'); disc(x, 1 - r, r * .5, '#5f696f');
   g.strokeStyle = '#c4ccd0'; g.lineWidth = 1.3; g.beginPath();
@@ -525,6 +531,25 @@ function beam(x, y) {
   l.addColorStop(0, 'rgba(255,240,190,.34)'); l.addColorStop(1, 'rgba(255,240,190,0)');
   poly(l, x, y - 1.5, x + 74, y - 9, x + 74, 2, x, y + 3);
 }
+/** Cara de robot en lugar de vidrios: lo abrió una IA. */
+function face(c, x, y, w, h) {
+  const shut = !calm && (c.t + hash(c.m.who) % 5) % 3.7 < .13, ex = w * .2, ey = y + h * .4, r = Math.min(3, h * .22);
+  box(x, y, w, h, Math.min(4, h * .35), '#0a1c25'); g.strokeStyle = '#5fe3f5'; g.lineWidth = 1; g.stroke();
+  for (const s of [-1, 1]) { if (shut) rect(x + w / 2 + s * ex - r, ey - .5, r * 2, 1.1, '#7ff3ff'); else { halo(x + w / 2 + s * ex, ey, r * 2.2, '95,227,245', .55); disc(x + w / 2 + s * ex, ey, r, '#b9fbff'); disc(x + w / 2 + s * ex + .7, ey, r * .42, '#0a1c25'); } }
+  g.strokeStyle = '#7ff3ff'; g.lineWidth = 1.2; g.lineCap = 'round'; g.beginPath(); g.arc(x + w / 2, y + h * .56, w * .13, .35, Math.PI - .35); g.stroke();
+}
+/** Calcomanías de la puerta o de la caja: con qué se ejecutó y qué IA lo abrió. */
+function decals(c) {
+  const l = c.look, list = [l.run, l.ai].filter(Boolean), at = { camion: [[-28, -25, 10], [-6, -25, 10]], moto: [[-1, -17, 7.5], [11, -14, 7]] }[c.m.kind] || (list.length > 1 ? [[-9, -12.5, 8.5], [9, -12.5, 8.5]] : [[0, -12.5, 9]]);
+  if (l.ai) { if (c.m.kind === 'camion') face(c, 18, -30, 16, 11); else if (c.m.kind === 'moto') face(c, -1, -41, 11, 8.5); else face(c, ...c.body.face); }
+  if (c.d < 0) list.reverse();  // leídos de izquierda a derecha, siempre primero con qué se ejecutó
+  list.forEach((key, i) => decal(g, key, ...at[i], c.d));
+}
+/** Destello que recorre la carrocería dorada. */
+function shine(c, top) {
+  const q = calm ? .5 : c.t * .55 % 1.6, x = -30 + q * 60, y = top + 5 + Math.sin(q * 5) * 3, r = q > 1 ? 0 : 5 * Math.sin(q * Math.PI);
+  if (r > .5) { stroke('rgba(255,252,225,.95)', 1.3, x - r, y, x + r, y); stroke('rgba(255,252,225,.95)', 1.3, x, y - r, x, y + r); }
+}
 function vehicle(c, color) {
   const kind = c.m?.kind || 'auto', alpha = g.globalAlpha, truck = kind === 'camion', front = truck ? 37 : 34, burnt = c.boom, roll = c.roll || 0;
   if (burnt) color = '#55504c';
@@ -536,6 +561,7 @@ function vehicle(c, color) {
     g.fillStyle = paintOf(color, -22); g.beginPath(); g.moveTo(-17, -17); g.quadraticCurveTo(-6, -15, -2, -18); g.quadraticCurveTo(5, -24, 11, -20); g.lineTo(6, -11); g.lineTo(-6, -11); g.closePath(); g.fill();
     stroke('#2b343a', 5, -4, -17, 3, -13, 1, -7); stroke(suit, 8, -4, -20, 2, -30); stroke(suit, 3.4, 1, -28, 9, -23);
     disc(4, -36, 5.4, color); g.fillStyle = C.glass; g.beginPath(); g.ellipse(6.6, -36, 2.8, 2.4, 0, 0, 7); g.fill();
+    if (c.look && !burnt) { decals(c); if (c.look.admin) shine(c, -24); }
     box(13, -23, 4, 4, 2, '#fff3c4'); box(-19, -18, 3, 3, 1, c.brake ? '#ff5a4d' : '#a8322b');
     return beam(18, -21);
   }
@@ -544,7 +570,7 @@ function vehicle(c, color) {
     box(-39, -40, 52, 32, 2, paintOf(color, -40));
     for (const x of [-29, -19, -9, 1]) rect(x, -38, 1, 28, 'rgba(0,0,0,.16)');
     rect(-39, -11, 74, 5, '#262d32');
-    g.fillStyle = burnt ? color : paintOf(mix(C.steel, C.publica, .35), -31); g.beginPath();
+    g.fillStyle = burnt ? color : paintOf(c.look?.admin ? color : mix(C.steel, C.publica, .35), -31); g.beginPath();
     g.moveTo(15, -8); g.lineTo(15, -29); g.quadraticCurveTo(15, -32, 18, -32); g.lineTo(27, -32); g.quadraticCurveTo(31, -32, 33, -26); g.lineTo(37, -17); g.lineTo(37, -8); g.closePath(); g.fill();
     poly(C.glass, 22, -29, 27.5, -29, 31.5, -19, 22, -19); poly('rgba(255,255,255,.22)', 24, -29, 26, -29, 24, -19, 22, -19);
   } else {
@@ -562,6 +588,7 @@ function vehicle(c, color) {
     const tail = truck ? -39 : -34.5;
     box(front - 4, -15.5, 4.5, 4, 1.5, '#fff6d2'); box(tail, -15.5, 3, 5, 1, c.brake || c.state === 'scene' ? '#ff4a3d' : '#a8322b');
     if (c.brake) { g.globalAlpha = alpha * .35; disc(tail, -13, 6, '#ff4a3d'); g.globalAlpha = alpha; }
+    if (c.look) { decals(c); if (c.look.admin) shine(c, truck ? -38 : c.body.roof); }
     if (c.state === 'pull' && Math.sin(c.t * 9) > 0) { disc(front - 5, -10, 2.4, '#ffb02e'); disc(-32, -9, 2.4, '#ffb02e'); }
   }
   g.restore();
@@ -629,8 +656,9 @@ function drawPatrol(c) {
 }
 function drawCar(c) {
   const k = S * (.9 + c.lane * .03), stopped = c.state !== 'go', crashed = c.result === 'alta' && (c.state === 'scene' || c.state === 'fade');
+  c.look ||= lookOf(c.m);
   c.load = usageOf(c.m) || c.load;  // si el programa ya terminó, queda lo último que se supo
-  const alpha = Math.max(0, c.a), roof = Math.min({ camion: -41, moto: -42 }[c.m.kind] || c.body.roof, topOf(c) - loadHeight(c)), color = mix(C[c.m.net] || C.lan, c.tone < 0 ? '#000000' : '#ffffff', Math.abs(c.tone) * 1.6);
+  const alpha = Math.max(0, c.a), roof = Math.min({ camion: -41, moto: -42 }[c.m.kind] || c.body.roof, topOf(c) - loadHeight(c)), color = c.look.admin ? '#e2ab1f' : mix(C[c.m.net] || C.lan, c.tone < 0 ? '#000000' : '#ffffff', Math.abs(c.tone) * 1.6);
   g.save();
   g.globalAlpha = alpha;
   g.translate(c.x, c.y); g.scale(k, k);
@@ -655,7 +683,7 @@ function drawCar(c) {
   g.restore();
   // Nombre: siempre en los incidentes; en el tráfico normal, si hay lugar
   if (!stopped && !c.hover && cars.length > (W < 700 ? 4 : 15)) return;
-  const name = cut(c.m.who, 17) + (c.all.length > 1 ? ` ×${c.all.length}` : ''), size = Math.max(10.5, 11.5 * S), y = c.y + size + 1;
+  const name = cut(c.m.who, 17) + (c.look.admin ? ' · admin' : '') + (c.all.length > 1 ? ` ×${c.all.length}` : ''), size = Math.max(10.5, 11.5 * S), y = c.y + size + 1;
   g.font = font(size);
   const w = g.measureText(name).width + 8;
   g.globalAlpha = alpha;
@@ -720,8 +748,9 @@ function setPaused(p) {
   $('pause').setAttribute('aria-pressed', p);
   $('pause').textContent = p ? 'Reanudar' : 'Pausar';
 }
-function sample(result) {
-  const m = { sample: result, key: '', kind: result === 'critica' ? 'camion' : 'auto', t: Date.now() / 1000, dir: 'out', net: 'publica', who: 'ejemplo.exe', peer: 'ejemplo.test', port: 443, src: 'Ejemplo' };
+function sample(result, look) {
+  const m = { sample: result, key: '', kind: result === 'critica' ? 'camion' : 'auto', t: Date.now() / 1000, dir: 'out', net: 'publica', who: 'ejemplo.exe', peer: 'ejemplo.test', port: 443, src: 'Ejemplo', look: look || { run: null, ai: null, admin: false } };
+  if (look) m.who = (look.run ? LOGOS[look.run].name : 'ejemplo');
   if (neural) Neural.feed(m, true); else queue.unshift({ m, all: [m] });
   setPaused(false);
   if (innerWidth <= 760) $('stage').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
@@ -737,7 +766,7 @@ cv.addEventListener('pointermove', e => {
     cv.classList.toggle('over', !!n);
     t.hidden = !n;
     if (!n) return;
-    t.replaceChildren(el('b', {}, n.name), el('div', {}, n.note), n.load ? el('div', {}, `CPU ${cpuText(n.load)} · RAM ${memText(n.load)}`) : '', el('div', {}, RESULT[n.risk].name));
+    t.replaceChildren(el('b', {}, n.name), lookText(n.look) ? el('div', {}, lookText(n.look)) : '', el('div', {}, n.note), n.load ? el('div', {}, `CPU ${cpuText(n.load)} · RAM ${memText(n.load)}`) : '', el('div', {}, RESULT[n.risk].name));
     t.style.left = Math.max(4, Math.min(W - t.offsetWidth - 6, n.x - t.offsetWidth / 2)) + 'px';
     t.style.top = (n.y - t.offsetHeight - 12 > 4 ? n.y - t.offsetHeight - 12 : n.y + 60) + 'px';
     return;
@@ -747,7 +776,7 @@ cv.addEventListener('pointermove', e => {
   cv.classList.toggle('over', !!c);
   t.hidden = !c;
   if (!c) return;
-  t.replaceChildren(el('b', {}, c.m.who), el('div', {}, c.m.peer ? `${c.m.dir === 'in' ? 'desde' : 'hacia'} ${peerText(c.m)}` : c.m.src), c.load ? el('div', {}, `CPU ${cpuText(c.load)} · RAM ${memText(c.load)}`) : '', el('div', {}, c.result ? RESULT[c.result].name : 'Todavía no pasó el control'));
+  t.replaceChildren(el('b', {}, c.m.who), lookText(lookOf(c.m)) ? el('div', {}, lookText(lookOf(c.m))) : '', el('div', {}, c.m.peer ? `${c.m.dir === 'in' ? 'desde' : 'hacia'} ${peerText(c.m)}` : c.m.src), c.load ? el('div', {}, `CPU ${cpuText(c.load)} · RAM ${memText(c.load)}`) : '', el('div', {}, c.result ? RESULT[c.result].name : 'Todavía no pasó el control'));
   t.style.left = Math.max(4, Math.min(W - t.offsetWidth - 6, c.x - t.offsetWidth / 2)) + 'px';
   t.style.top = Math.max(4, c.y - (30 + loadHeight(c) - topOf(c)) * S - t.offsetHeight) + 'px';
 });

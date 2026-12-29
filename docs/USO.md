@@ -81,6 +81,22 @@ El paisaje también informa:
 
 «Pausar» congela la imagen, no la vigilancia. Si tu sistema tiene activado «reducir movimiento», la carretera usa menos animación.
 
+### Quién maneja cada vehículo
+
+| Qué se ve | Qué significa |
+|---|---|
+| Un logo en la puerta | Con qué se ejecutó: Python, Java, PowerShell, CMD, Bash, Node.js, Docker, Git, o el de HTML si es un navegador o una página |
+| Cara de robot y un segundo logo | Lo abrió una IA, directamente o a través de otros programas: Claude, OpenAI, Gemini, GitHub Copilot, Cursor, OpenCode u Ollama. Otras llevan «IA» |
+| Dorado | Corre como administrador, o como root en Linux y macOS |
+
+Todo se combina: un CMD que Claude abrió como administrador es dorado, con cara y con los dos logos. En la red neuronal los logos van dentro
+de la neurona y el dorado es un anillo. La ficha lo dice en palabras.
+
+- **Es una pista, no una garantía.** Los logos salen del nombre y la ruta del programa, y cualquiera puede llamar `claude.exe` a un archivo. Por eso no bajan ninguna alerta.
+- Windows no deja que un programa común mire a uno elevado. Se marca dorado si está en tu sesión, oculta de quién es y lo abrió un programa tuyo.
+- Cada programa que abrís como administrador deja además un aviso leve (`SIS-007`). TollWatch puede verlo, pero no pausarlo ni terminarlo.
+- Si una IA de Windows abre algo dentro de WSL, ahí se pierde el rastro: en Kali ese programa va sin cara.
+
 ## La red neuronal
 
 ![Red neuronal](neuronal.png)

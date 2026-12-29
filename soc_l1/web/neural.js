@@ -20,18 +20,18 @@ const Neural = (() => {
     return top;
   }
   function cellOf(m) {
-    const load = usageOf(m), name = (m.kind === 'camion' ? m.image : m.who) || m.src;
-    let key = m.src + '|' + name;
+    const load = usageOf(m), name = (m.kind === 'camion' ? m.image : m.who) || m.src, extra = lookOf(m);
+    let key = m.src + '|' + name + (extra.admin ? '|admin' : '') + (m.sample && extra.ai ? '|' + extra.ai : '');
     if (m.kind === 'moto') key = sources.map(s => s + '|' + name).find(k => cells.has(k)) || key;  // el proxy no sabe de qué sistema vino
     let c = cells.get(key);
-    if (!c) cells.set(key, c = { key, name, src: m.src, seed: hash(name), marks: new Map(), hosts: new Set(), x: core.x, y: core.y, r: 10, a: 0, up: '' });
+    if (!c) cells.set(key, c = { key, name, src: m.src, seed: hash(name), look: extra, marks: new Map(), hosts: new Set(), x: core.x, y: core.y, r: 10, a: 0, up: '' });
     if (load) c.load = load;
     return c;
   }
   /** Suma un movimiento. pulse: además se ve viajar. */
   function feed(m, pulse) {
     const c = cellOf(m), t = m.sample ? now() : Math.max(m.t, m.kind === 'camion' ? m.row.last : 0);
-    c.seen = Math.max(c.seen || 0, t); c.last = m;
+    c.seen = Math.max(c.seen || 0, t); c.last = m; c.look = lookOf(m);
     if (m.sample || m.alert) c.marks.set(m.sample || m.alert, m);
     const parent = String(m.row?.parent || JSON.parse(m.kind === 'camion' && m.row?.evidence || '{}').ParentName || '').replace(/ \(\d+\)$/, '');
     if (parent && parent !== c.name) c.up = c.src + '|' + parent;
@@ -52,7 +52,7 @@ const Neural = (() => {
     for (const [k, c] of cells) { c.risk = worst(c); if (c.seen < old && c.risk === 'pasa') { cells.delete(k); for (const h of c.hosts) { h.cells.delete(c); if (!h.cells.size) hosts.delete(h.key); } } }
     for (const c of [...cells.values()]) if (rank(c.risk) >= 3 && c.up && !cells.has(c.up)) {  // quién abrió lo peligroso se ve aunque no haya hecho nada más
       const name = c.up.slice(c.src.length + 1);
-      cells.set(c.up, { key: c.up, name, src: c.src, seed: hash(name), marks: new Map(), hosts: new Set(), x: c.x, y: c.y, r: 10, a: 0, up: '', seen: c.seen, last: c.main, risk: 'pasa', load: usage.get(c.up) });
+      cells.set(c.up, { key: c.up, name, src: c.src, seed: hash(name), marks: new Map(), hosts: new Set(), x: c.x, y: c.y, r: 10, a: 0, up: '', look: lookOf({ kind: 'auto', row: { proc: name } }), seen: c.seen, last: c.main, risk: 'pasa', load: usage.get(c.up) });
     }
     const shown = [...cells.values()].sort((a, b) => rank(b.risk) - rank(a.risk) || b.seen - a.seen).slice(0, small ? 7 : 14);
     shown.sort((a, b) => a.src.localeCompare(b.src) || a.seed - b.seed);  // el orden no depende de la actividad: cada una se queda en su lugar
@@ -61,7 +61,7 @@ const Neural = (() => {
     shown.forEach((c, i) => {
       const a = -Math.PI / 2 + (i + .5) / shown.length * Math.PI * 2;
       c.angle = a; c.tx = core.x + Math.cos(a) * W * .235; c.ty = core.y + Math.sin(a) * H * .275;
-      c.r = (8 + Math.min(13, Math.sqrt(c.load?.mem || 0) / 3.4)) * Math.max(.75, S);
+      c.r = ((c.look.run || c.look.ai ? 11 : 8) + Math.min(13, Math.sqrt(c.load?.mem || 0) / 3.4)) * Math.max(.75, S);
       const mine = [...c.hosts].filter(h => !outer.has(h)).sort((x, y) => rank(riskOf(y.last)) - rank(riskOf(x.last)) || y.seen - x.seen).slice(0, each);
       mine.sort((x, y) => x.seed - y.seed).forEach((h, j) => {
         const b = a + (j - (mine.length - 1) / 2) * Math.PI * 2 / shown.length / each;
@@ -180,16 +180,20 @@ const Neural = (() => {
     }
     label(busiest == null ? 'Este equipo' : `${small ? '' : 'Este equipo: '}CPU ${es(busiest, 0)} %`, core.x, core.y + core.r * 1.75 + 8, 1, 'center', 12.5, true);
     for (const c of shown) {
-      const hot = rank(c.risk) >= 2, color = c.risk === 'pasa' ? look.cell : C[c.risk];
+      const hot = rank(c.risk) >= 2, color = hot || (c.risk !== 'pasa' && !c.look.admin) ? C[c.risk] : c.look.admin ? '#e2ab1f' : look.cell;
       glow(c.x, c.y, c.r * 2.5, color, c.a * (hot ? .6 : .16 + Math.min(.45, (c.load?.cpu || 0) / 40)));
       if (hot && !calm) for (const k of [0, .5]) {
         const p = (time * .55 + k) % 1;
         g.globalAlpha = c.a * (1 - p) * .8; g.strokeStyle = color; g.lineWidth = 2; g.beginPath(); g.arc(c.x, c.y, c.r + p * 30 * Math.max(.8, S), 0, 7); g.stroke();
       }
       soma(c, color, c.a, 6);
+      if (c.look.admin) { g.globalAlpha = c.a; g.strokeStyle = '#e2ab1f'; g.lineWidth = 2.6; g.beginPath(); g.arc(c.x, c.y, c.r + 3, 0, 7); g.stroke(); }
+      g.globalAlpha = c.a;
+      if (c.look.run || c.look.ai) decal(g, c.look.run || c.look.ai, c.x, c.y, c.r * .72);
+      if (c.look.run && c.look.ai) decal(g, c.look.ai, c.x - c.r * .85, c.y + c.r * .8, Math.max(8, c.r * .5));
       if (c.risk !== 'pasa') badge(c, c.risk);
       const above = Math.sin(c.angle) < 0 ? -1 : 1, y = c.y + above * (c.r * 1.75 + 9);
-      label(cut(c.name, small ? 13 : 22), c.x, y, c.a, 'center', small ? 11.5 : 12.5, true);
+      label(cut(c.name, small ? 13 : 22) + (c.look.admin ? ' · admin' : ''), c.x, y, c.a, 'center', small ? 11.5 : 12.5, true);
       if (c.load && !small) label(`${cpuText(c.load)} · ${memText(c.load)}`, c.x, y + above * 14, c.a, 'center', 11);
     }
     if (!shown.length) label('Esperando actividad…', core.x, core.y - core.r * 2.4, 1, 'center', 13);
@@ -202,7 +206,7 @@ const Neural = (() => {
     for (const n of [...cells.values(), ...hosts.values()]) n.hover = near && near[0] < 12 && near[1] === n;
     if (!near || near[0] >= 12) return null;
     const n = near[1], host = !n.marks;
-    return { m: host ? n.last : n.main || n.last, x: n.x, y: n.y - n.r, load: host ? null : n.load, name: n.name, risk: host ? riskOf(n.last) : n.risk,
+    return { m: host ? n.last : n.main || n.last, x: n.x, y: n.y - n.r, look: host ? {} : n.look, load: host ? null : n.load, name: n.name, risk: host ? riskOf(n.last) : n.risk,
       note: host ? `Habló con ${[...n.cells].map(c => c.name).join(', ')}` : `${n.src}${cells.has(n.up) ? `, lo abrió ${cells.get(n.up).name}` : ''}, ${n.hosts.size} ${n.hosts.size === 1 ? 'destino' : 'destinos'}` };
   }
   return { feed, step, draw, at, start: () => { pulses = []; place(0, true); }, state: () => ({ cells: [...cells.values()].map(c => [c.key, c.risk, c.hosts.size, c.up]), hosts: hosts.size, pulses: pulses.length }) };

@@ -55,6 +55,7 @@ Auto: conexión. Moto: petición web. Camión: programa, archivo o inicio de ses
 | Explota una bomba | Crítico | 15 |
 
 En el techo cada uno lleva como equipaje la RAM y la CPU que usa ese programa; las valijas son rojas si se sale de lo habitual.
+En la puerta va el logo de lo que se ejecutó (Python, PowerShell, CMD, Java…). Si lo abrió una IA, el auto tiene cara y lleva también el logo de esa IA. Si corre como administrador, es dorado.
 
 A los choques y explosiones llega una patrulla. La barrera se levanta siempre: detectar no es frenar.
 
@@ -163,7 +164,7 @@ consolas no se puede ejecutar; en los que tienen navegador se puede abrir el pan
 
 ## Reglas
 
-Trae 174 reglas propias en `soc_l1/rules/`. En la pestaña **Reglas** se consultan y se desactivan. Para agregar las tuyas, o reglas
+Trae 175 reglas propias en `soc_l1/rules/`. En la pestaña **Reglas** se consultan y se desactivan. Para agregar las tuyas, o reglas
 de la comunidad Sigma, copiá los `.yml` en la carpeta `rules` de los datos. Formato y ejemplos: [docs/REGLAS.md](docs/REGLAS.md).
 
 ## Rutina de nivel 1
@@ -229,5 +230,6 @@ Lo que falta probar y hacer está en [docs/PENDIENTES.md](docs/PENDIENTES.md).
 
 ## Licencia
 
-[MIT](LICENSE). Usalo solo en equipos propios o con autorización. MITRE ATT&CK® es una marca de The MITRE Corporation. Las listas de amenazas
+[MIT](LICENSE). Usalo solo en equipos propios o con autorización. Los logos salen de [Simple Icons](https://simpleicons.org) (CC0); las marcas son de sus dueños,
+aparecen solo para identificar cada programa y no implican relación con TollWatch. MITRE ATT&CK® es una marca de The MITRE Corporation. Las listas de amenazas
 se descargan de sus autores (abuse.ch, Spamhaus, IPsum, Phishing Army) y conservan sus propios términos.

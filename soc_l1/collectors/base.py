@@ -148,8 +148,9 @@ class Tracker:
             self.detector.event(self.flow_event(flow, {**p, "signer": signer}), flow["start"], flow_id=flow["id"], only="SignatureStatus")
 
     def process(self, p, pid, replay=False):
-        if pid in self.own_pids or p["owner"] != "usuario":
+        if pid in self.own_pids or p["owner"] not in ("usuario", "admin"):
             return
+        p["admin"] = int(p["owner"] == "admin" or bool(p.get("elevated")))
         report = None
         if scripts.is_python(p["name"]):
             argv = p.pop("argv", None) or scripts.split_windows(p["cmd"])

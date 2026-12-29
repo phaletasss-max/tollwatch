@@ -31,7 +31,7 @@ function originSteps(d) {
   if (d.origin) steps.push(['Origen de la sesión', d.origin]);
   const chain = [...d.chain].reverse();
   if (chain[0]?.parent && !d.origin) steps.push(['Iniciado por', chain[0].parent]);
-  for (const p of chain) steps.push([`${p.name} (${p.pid})`, p.cmd || p.path, [p.tty && `terminal ${p.tty}`, p.cwd && `carpeta ${p.cwd}`, F.when(p.ts)].filter(Boolean).join(', ')]);
+  for (const p of chain) steps.push([`${p.name} (${p.pid})`, p.cmd || p.path, [p.admin && 'como administrador', p.tty && `terminal ${p.tty}`, p.cwd && `carpeta ${p.cwd}`, F.when(p.ts)].filter(Boolean).join(', ')]);
   if (r) steps.push(['El otro equipo', r.name ? `${r.name} (${r.ip})` : r.ip]);
   return steps;
 }

@@ -27,6 +27,9 @@ public static class SocNet {
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder sb, ref int size);
+    [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(int pid, out int session);
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr h, int cls, long[] info, int size, out int needed);
+    static readonly int Session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr h, uint access, out IntPtr token);
 
     [DllImport("psapi.dll")] static extern bool EnumProcesses([Out] int[] ids, int size, out int needed);
@@ -124,21 +127,21 @@ public static class SocNet {
         if (!EnumProcesses(b, b.Length * 4, out n)) return new int[0];
         int[] r = new int[n / 4]; Array.Copy(b, r, r.Length); return r;
     }
-    // Procesos nuevos desde la ultima llamada: pid|propio|inicio|ruta
+    // Procesos nuevos desde la ultima llamada: pid|propio|inicio|cerrado|padre|ruta
     public static string[] NewProcs(int[] pids) {
         var r = new List<string>(); var live = new HashSet<int>(pids);
         foreach (int pid in pids) {
             if (pid <= 4) continue;
             string[] i = Proc(pid); string old;
             if (Seen.TryGetValue(pid, out old) && old == i[0]) continue;
-            Seen[pid] = i[0]; r.Add(pid + "|" + i[1] + "|" + i[0] + "|" + i[2]);
+            Seen[pid] = i[0]; r.Add(pid + "|" + i[1] + "|" + i[0] + "|" + i[3] + "|" + i[4] + "|" + i[2]);
         }
         foreach (int pid in new List<int>(Seen.Keys)) if (!live.Contains(pid)) Seen.Remove(pid);
         return r.ToArray();
     }
-    // { inicio, "1" si el proceso es de este usuario, ruta }
+    // { inicio, "1" si el proceso es de este usuario, ruta, "1" si esta en la misma sesion pero no deja ver de quien es, o "2" si es de este usuario y elevado, padre }
     public static string[] Proc(int pid) {
-        string[] res = new string[] { "0", "0", "" };
+        string[] res = new string[] { "0", "0", "", "0", "0" };
         IntPtr h = OpenProcess(0x1000, false, pid);
         if (h == IntPtr.Zero) return res;
         try {
@@ -146,11 +149,13 @@ public static class SocNet {
             if (GetProcessTimes(h, out c, out e, out k, out u)) res[0] = c.ToString();
             var sb = new StringBuilder(1024); int len = 1024;
             if (QueryFullProcessImageName(h, 0, sb, ref len)) res[2] = sb.ToString();
+            var info = new long[6]; int got, session;
+            if (IntPtr.Size == 8 && NtQueryInformationProcess(h, 0, info, 48, out got) == 0) res[4] = info[5].ToString();
             IntPtr tok;
             if (OpenProcessToken(h, 8, out tok)) {
-                try { using (var id = new WindowsIdentity(tok)) if (id.User.Value == Me) res[1] = "1"; }
+                try { using (var id = new WindowsIdentity(tok)) if (id.User.Value == Me) { res[1] = "1"; if (new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator)) res[3] = "2"; } }
                 catch { } finally { CloseHandle(tok); }
-            }
+            } else if (ProcessIdToSessionId(pid, out session) && session == Session) res[3] = "1";
         } finally { CloseHandle(h); }
         return res;
     }
@@ -200,7 +205,7 @@ function Send-Signatures {
 
 $images = @{}; $boot = $true
 function Update-Processes([int[]]$ids) {
-    $new = @([SocNet]::NewProcs($ids) | ForEach-Object { $p = $_.Split('|', 4); [pscustomobject]@{ Id = [int]$p[0]; Mine = $p[1] -eq '1'; Start = $p[2]; Path = $p[3] } })
+    $new = @([SocNet]::NewProcs($ids) | ForEach-Object { $p = $_.Split('|', 6); [pscustomobject]@{ Id = [int]$p[0]; Mine = $p[1] -eq '1'; Start = $p[2]; Closed = $p[3] -eq '1'; Elevated = $p[3] -eq '2'; Up = [int]$p[4]; Path = $p[5] } } | Sort-Object { [long]$_.Start })
     if (-not $new.Count) { return }
     $details = @{}
     $mine = @($new | Where-Object Mine)
@@ -221,9 +226,10 @@ function Update-Processes([int[]]$ids) {
             $ppid = [int]$details[$p.Id].ParentProcessId; $up = $images[$ppid]
             if ($up -and $up.path) { $parent = "$([IO.Path]::GetFileName($up.path)) ($ppid)" } else { $parent = "terminado ($ppid)" }
         }
+        elseif ($p.Closed) { $ppid = $p.Up; $up = $images[$ppid]; if ($up -and $up.path) { $parent = "$([IO.Path]::GetFileName($up.path)) ($ppid)" } }
         $sig = ''
-        if ($p.Mine) { $sig = Get-Signature $p.Path }
-        Send-Event @{ t = 'proc'; pid = $p.Id; start = $p.Start; ppid = $ppid; name = $name; path = $p.Path; mine = $p.Mine; cmd = $images[$p.Id].cmd
+        if ($p.Mine -or $p.Closed) { $sig = Get-Signature $p.Path }
+        Send-Event @{ t = 'proc'; pid = $p.Id; start = $p.Start; ppid = $ppid; name = $name; path = $p.Path; mine = $p.Mine; closed = $p.Closed; elevated = $p.Elevated; cmd = $images[$p.Id].cmd
             parent = $parent; parent_path = [string]$up.path; parent_cmd = [string]$up.cmd; signer = $sig; boot = $script:boot }
     }
     $script:boot = $false

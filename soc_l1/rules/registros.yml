@@ -275,6 +275,18 @@ falsepositives: [Instalación de programas y juegos]
 tags: [attack.defense-evasion, attack.t1562.004]
 soc: {key: SIS-005, level: 6, playbook: LOG, group: [RuleName], title: "El firewall permite entradas nuevas: {RuleName}"}
 ---
+title: Programa abierto como administrador
+id: 0b6f7a52-3a5e-4d0c-8a6b-51f0c0a7d2e9
+description: Un programa abierto por este usuario corre con privilegios de administrador (UAC en Windows, sudo o similar en Linux y macOS).
+logsource: {category: process_creation}
+detection:
+  sel: {Owner: admin}
+  helper: {ProcessName: [sudo, su, doas, pkexec, fusermount, fusermount3, unix_chkpwd, polkit-agent-helper-1, newuidmap, newgidmap, chrome-sandbox, conhost.exe]}
+  condition: sel and not helper
+falsepositives: [Instaladores y tareas de administración propias]
+tags: [attack.privilege-escalation, attack.t1548]
+soc: {key: SIS-007, level: 3, group: [ProcessName], title: "{ProcessName} se abrió como administrador"}
+---
 title: Reglas de firewall eliminadas por completo
 id: be495f8e-a3a3-5f61-8d86-602984193e9a
 logsource: {product: windows, service: firewall-as}
