@@ -104,7 +104,7 @@ class WindowsCollector(Collector):
             self.tracker.own_pids.discard(ev["pid"])  # es un proceso nuevo: si el número era nuestro, se reutilizó
         if ev["ppid"] in self.tracker.own_pids and p["name"].lower() in ("conhost.exe", "csc.exe", "cvtres.exe"):  # consola y compilador del agente
             self.tracker.own_pids.add(ev["pid"])
-        if self.helpers and p["path"].lower().endswith("\\system32\\windowspowershell\\v1.0\\powershell.exe"):
+        if self.helpers and p["path"] and p["path"].lower() == (self.procs.get(self.agent) or {}).get("path", "").lower():  # el mismo PowerShell que el agente
             until = self.helpers.pop(" ".join(p["cmd"].replace('"', "").split()).partition(" ")[2], 0)
             if until > time.time():
                 self.tracker.own_pids.add(ev["pid"])

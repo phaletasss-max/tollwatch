@@ -135,8 +135,11 @@ class Code:
         return "?"
 
     def compared(self):
-        """Textos de los conjuntos constantes cuyo nombre se usa únicamente a la derecha de «in» o «not in»."""
-        tests = {id(c) for n in ast.walk(self.tree) if isinstance(n, ast.Compare) for op, c in zip(n.ops, n.comparators) if isinstance(op, (ast.In, ast.NotIn))}
+        """Textos de conjuntos constantes que solo sirven para descartar: «not in», o «if x in …» que únicamente sale."""
+        exits = {id(x) for n in ast.walk(self.tree) if isinstance(n, ast.If) and not n.orelse and all(isinstance(b, (ast.Return, ast.Continue, ast.Raise)) for b in n.body)
+                 and not any(isinstance(x, ast.Call) for b in n.body for x in ast.walk(b)) for x in ast.walk(n.test)}
+        tests = {id(c) for n in ast.walk(self.tree) if isinstance(n, ast.Compare) for op, c in zip(n.ops, n.comparators)
+                 if isinstance(op, ast.NotIn) or isinstance(op, ast.In) and id(n) in exits}
         names = [n for n in ast.walk(self.tree) if isinstance(n, ast.Name)]
         out = set()
         for name, value in self.assigned.items():
@@ -146,7 +149,7 @@ class Code:
                 continue
             uses = [n for n in names if n.id == name]
             if isinstance(value, (ast.Set, ast.Tuple, ast.List)) and all(isinstance(x, ast.Constant) for x in value.elts) \
-                    and sum(isinstance(n.ctx, ast.Store) for n in uses) == 1 and all(id(n) in tests for n in uses if isinstance(n.ctx, ast.Load)):
+                    and sum(isinstance(n.ctx, ast.Store) for n in uses) == 1 and len(uses) > 1 and all(id(n) in tests for n in uses if isinstance(n.ctx, ast.Load)):
                 out.update(id(x) for x in value.elts)
         return out
 

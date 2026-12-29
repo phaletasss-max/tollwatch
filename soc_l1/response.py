@@ -29,10 +29,13 @@ BRAKE, BRAKE_SECONDS = 5, 600  # si el modo automático corta tanto en tan poco,
 CRITICAL = {"explorer.exe", "sihost.exe", "dwm.exe", "csrss.exe", "winlogon.exe", "wininit.exe", "services.exe", "lsass.exe", "svchost.exe", "taskhostw.exe", "ctfmon.exe", "fontdrvhost.exe",
             "runtimebroker.exe", "shellexperiencehost.exe", "startmenuexperiencehost.exe", "applicationframehost.exe", "wsl.exe", "wslhost.exe", "wslrelay.exe", "wslservice.exe", "vmmemwsl",
             "systemd", "init", "launchd", "dbus-daemon", "dbus-broker", "xorg", "xwayland", "xtigervnc", "gnome-shell", "plasmashell", "kwin_wayland", "loginwindow", "windowserver", "finder"}
+# Dónde vive cada uno de los anteriores en Windows. En otra carpeta, aunque sea del sistema, es un impostor
+HOMES = re.compile(r"/(windows|windows/(system32|syswow64|systemapps/[^/]+)|program files/(wsl|windowsapps/[^/]+))/[^/]+$", re.I)
 SYSTEM = re.compile(r"^(/usr/|/s?bin/|/lib(32|64|x32)?/|/etc/|/boot/|/init$|/system/|/library/)", re.I)
 WINDOWS = re.compile(r"^(?:/mnt/([a-z])|([a-z]):)/(windows|program files(?: \(x86\))?)/(.*)$", re.I)
 # Dentro de Windows, pero cualquier usuario puede escribir ahí
-OPEN_TO_ALL = re.compile(r"^(temp|tasks|tracing|debug|registration/crmlog|servicing/(packages|sessions)|(system32|syswow64)/(tasks|com/dmp|fxstmp|spool/(drivers/color|printers|servers)|microsoft/crypto/rsa/machinekeys))/", re.I)
+# (en WSL además se comprueban los permisos reales)
+OPEN_TO_ALL = re.compile(r"^(temp|tasks|tracing|debug|tasks_migrated|registration/crmlog|servicing/(packages|sessions)|(system32|syswow64)/(tasks|tasks_migrated|com/dmp|fxstmp|spool/(drivers/color|printers|servers)|microsoft/crypto/rsa/machinekeys))/", re.I)
 
 
 class Refused(Exception):
@@ -49,10 +52,35 @@ def in_system(path):
     m = WINDOWS.match(path)
     if m:  # solo la unidad donde está Windows: en las demás cualquiera puede crear una carpeta con ese nombre
         drive = re.match(r"^(?:/mnt/([a-z])|([a-z]):)/", slashes(powershell()), re.I)
-        return (m[1] or m[2]).lower() == ((drive[1] or drive[2]).lower() if drive else "c") and not (m[3].lower() == "windows" and OPEN_TO_ALL.match(m[4]))
+        letter = (m[1] or m[2]).lower()
+        if letter != ((drive[1] or drive[2]).lower() if drive else "c") or (m[3].lower() == "windows" and OPEN_TO_ALL.match(m[4])):
+            return False
+        return os.name == "nt" or not ours(f"/mnt/{letter}/{m[3]}/{m[4]}", f"/mnt/{letter}")
     if not SYSTEM.match(path):
         return False
-    return os.name == "nt" or os.geteuid() == 0 or not os.access(os.path.dirname(path), os.W_OK)  # /usr/local suele ser del usuario en macOS
+    return os.name == "nt" or not ours(path, "/", owner=True)  # /usr/local suele ser del usuario en macOS
+
+
+def ours(path, top, owner=False):
+    """Este usuario puede cambiar el archivo o alguna de sus carpetas. Lo que ya no existe se juzga por la carpeta que lo contenía."""
+    me = os.geteuid()
+    while path != top and path != "/":
+        try:
+            if (os.access(path, os.W_OK) or owner and os.stat(path).st_uid == me) and me:
+                return True
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return True
+        path = os.path.dirname(path)
+    return False
+
+
+def vital(p):
+    """La sesión depende de este proceso, y es el verdadero."""
+    if p["name"].lower() not in CRITICAL:
+        return False
+    return not p["path"] or in_system(p["path"]) and (not WINDOWS.match(slashes(p["path"])) or bool(HOMES.search(slashes(p["path"]))))
 
 
 def start_of(p):
@@ -154,7 +182,7 @@ class Responder:
         own, keep = self._untouchable(c), []
         for i, (pid, p) in enumerate(tree):
             why = "es parte de TollWatch o lo abrió" if pid in own else "es de otro usuario" if p["owner"] != "usuario" else \
-                "el sistema lo necesita para tu sesión" if p["name"].lower() in CRITICAL and (not p["path"] or in_system(p["path"])) else ""
+                "el sistema lo necesita para tu sesión" if vital(p) else ""
             if not why:
                 keep.append((pid, p))
             elif i == 0:
@@ -246,10 +274,13 @@ class Responder:
                 "-Targets", ",".join(f"{pid}:{start_of(p)}" for pid, p in targets), "-Mark", secrets.token_hex(8)]
         # El recolector no toma por sospechosa esta orden exacta, una sola vez. Copiarla solo repetiría lo mismo
         c.helpers = {k: t for k, t in c.helpers.items() if t > time.time()}
-        c.helpers[" ".join(" ".join(args).split())] = time.time() + 30
+        order = " ".join(" ".join(args).split())
+        c.helpers[order] = time.time() + 90
         r = subprocess.run([powershell(), *args],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
                            cwd=None if native else "/mnt/c", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if order in c.helpers:  # el agente puede informarlo unos segundos después de que terminó
+            c.helpers[order] = time.time() + 8
         said = dict(re.findall(r"^(\d+) (.+?)\s*$", r.stdout, re.M))
         return {pid: said.get(str(pid), "Windows no respondió") for pid, _ in targets}
 
