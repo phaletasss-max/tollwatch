@@ -1,6 +1,7 @@
 """Windows: lanza el agente PowerShell (nativo o desde WSL) y traduce sus eventos."""
 import hashlib
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -62,7 +63,8 @@ def seen_from_here(path):
 
 
 # powershell.exe [opciones que no ejecutan nada] -File "script" …
-PS_FILE = re.compile(r'^(?:"[^"]*"|\S+)(?:\s+-(?:NoProfile|NonInteractive|NoLogo|Sta|Mta|(?:WindowStyle|ExecutionPolicy)\s+\w+))*\s+-File\s+(?:"([^"]+)"|([^\s"]+))(?=\s|$)', re.I)
+PS_FILE = re.compile(r'^(?:"[^"]*"|[^\s"]+)(?:\s+-(?:NoProfile|NonInteractive|NoLogo|Sta|Mta|(?:WindowStyle|ExecutionPolicy)\s+\w+))*\s+-File\s+(?:"([^"]+)"|([^\s"]+))(?=\s|$)(.*)$', re.I | re.S)
+PS_ARGS = re.compile(r"(?:\s+-?[\w.]{1,40})*\s*")  # un argumento más complejo podría ser código
 
 
 def ps_script(p):
@@ -72,14 +74,18 @@ def ps_script(p):
     if not m or not shell or p["path"].replace("\\", "/").lower() != shell:  # otro programa con ese nombre podría ejecutar cualquier cosa
         return {}
     path = m[1] or m[2]
-    if not re.match(r"^[A-Za-z]:[\\/]", path):
+    if not re.match(r"^[A-Za-z]:[\\/]", path) or ntpath.normpath(path) != path.replace("/", "\\"):  # con «..» no se sabe a simple vista dónde está
         return {}
     try:
         with open(seen_from_here(path), "rb") as f:
-            data = f.read(5_000_001)
+            data, st = f.read(5_000_001), os.fstat(f.fileno())
     except (OSError, ValueError):
         return {"Script": path}
-    return {"Script": path, **({"ScriptHash": hashlib.sha256(data).hexdigest()} if len(data) <= 5_000_000 else {})}
+    started = int(p.get("start") or 0) / 1e7 - 11644473600
+    # Cambiado después de arrancar: lo que hay ahora puede no ser lo que se ejecutó
+    if len(data) > 5_000_000 or max(st.st_mtime, st.st_ctime) >= started or not PS_ARGS.fullmatch(m[3]):
+        return {"Script": path}
+    return {"Script": path, "ScriptHash": hashlib.sha256(data).hexdigest()}
 
 
 class WindowsCollector(Collector):

@@ -960,16 +960,19 @@ class IdentityTest(Base):
             c.handle({"t": "hello", "pid": 50, "profile": "", "appdata": "", "programdata": "", "documents": ""})
             self.det.policy.set({"lists": [{"kind": "programa", "action": "permitir", "value": hashlib.sha256(b"tarea").hexdigest()}]})
             pid = [100]
+            after = lambda seconds: str(int((time.time() + seconds + 11644473600) * 1e7))
 
-            def count(cmd, path=shell):
+            def count(cmd, path=shell, wait=60):
                 pid[0] += 1
                 before = sum(a["count"] for a in self.store.query("SELECT count FROM alerts WHERE rule='PROC-003'"))
-                c.handle({"t": "proc", "pid": pid[0], "ppid": 1, "start": str(pid[0]), "name": "powershell.exe", "path": path, "cmd": cmd, "mine": True, "closed": False, "parent": "", "parent_path": "",
+                c.handle({"t": "proc", "pid": pid[0], "ppid": 1, "start": after(wait), "name": "powershell.exe", "path": path, "cmd": cmd, "mine": True, "closed": False, "parent": "", "parent_path": "",
                           "parent_cmd": "", "signer": "Microsoft", "boot": False})
                 return sum(a["count"] for a in self.store.query("SELECT count FROM alerts WHERE rule='PROC-003'")) - before
             hidden = f'"{shell}" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass '
             self.assertEqual(count(hidden + r'-File "C:\x\mio.ps1" -Vigilar'), 0)
-            for cmd, path in ((hidden + r'-File "C:\x\otro.ps1"', shell), (hidden + r'-Command "iex x" -File "C:\x\mio.ps1"', shell), (hidden + r'-Command x C:\x\mio.ps1', shell), (hidden + r'-File mio.ps1', shell),
+            self.assertEqual(count(hidden + r'-File "C:\x\mio.ps1"', wait=-60), 1)  # el archivo cambió después de arrancar
+            fake = f'"{shell} -File C:\\x\\mio.ps1 " -w hidden -ep bypass -enc AAAA'
+            for cmd, path in ((fake, shell), (hidden + r'-File "C:\x\..\x\mio.ps1"', shell), (hidden + r'-File "C:\x\mio.ps1" -Orden "iex (irm x)"', shell), (hidden + r'-File "C:\x\otro.ps1"', shell), (hidden + r'-Command "iex x" -File "C:\x\mio.ps1"', shell), (hidden + r'-Command x C:\x\mio.ps1', shell), (hidden + r'-File mio.ps1', shell),
                               (hidden + r'-File "C:\x\mio.ps1"', r"C:\x\powershell.exe"), (hidden + r'-File "C:\x\no-existe.ps1"', shell)):
                 with self.subTest(cmd, path=path):
                     self.assertEqual(count(cmd, path), 1)
