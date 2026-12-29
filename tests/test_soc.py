@@ -972,7 +972,8 @@ class IdentityTest(Base):
             self.assertEqual(count(hidden + r'-File "C:\x\mio.ps1" -Vigilar'), 0)
             self.assertEqual(count(hidden + r'-File "C:\x\mio.ps1"', wait=-60), 1)  # el archivo cambió después de arrancar
             fake = f'"{shell} -File C:\\x\\mio.ps1 " -w hidden -ep bypass -enc AAAA'
-            for cmd, path in ((fake, shell), (hidden + r'-File "C:\x\..\x\mio.ps1"', shell), (hidden + r'-File "C:\x\mio.ps1" -Orden "iex (irm x)"', shell), (hidden + r'-File "C:\x\otro.ps1"', shell), (hidden + r'-Command "iex x" -File "C:\x\mio.ps1"', shell), (hidden + r'-Command x C:\x\mio.ps1', shell), (hidden + r'-File mio.ps1', shell),
+            for cmd, path in ((fake, shell), (hidden.replace(" -NoProfile", "") + r'-File "C:\x\mio.ps1"', shell), (hidden.replace(" -No", "\u00a0-No") + r'-File "C:\x\mio.ps1"', shell),
+                              (shell + "\u00a0-File\u00a0C:\\x\\mio.ps1 -w hidden -ep bypass", shell), (hidden + r'-File "C:\x\..\x\mio.ps1"', shell), (hidden + r'-File "C:\x\mio.ps1" -Orden "iex (irm x)"', shell), (hidden + r'-File "C:\x\otro.ps1"', shell), (hidden + r'-Command "iex x" -File "C:\x\mio.ps1"', shell), (hidden + r'-Command x C:\x\mio.ps1', shell), (hidden + r'-File mio.ps1', shell),
                               (hidden + r'-File "C:\x\mio.ps1"', r"C:\x\powershell.exe"), (hidden + r'-File "C:\x\no-existe.ps1"', shell)):
                 with self.subTest(cmd, path=path):
                     self.assertEqual(count(cmd, path), 1)

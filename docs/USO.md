@@ -241,6 +241,7 @@ En <http://127.0.0.1:3054/config>. Se aplica al instante, sin reiniciar.
 
 Si dos reglas coinciden, gana «Avisar». Permitir un puerto no calla lo demás: si el programa hace algo peligroso, avisa igual.
 Permitir una IP tampoco anula las listas de amenazas.
+La huella de un script de PowerShell se calcula apenas arranca, no de lo que ya cargó: quien pueda modificar tus archivos y falsear sus fechas podría engañarla. Permití solo lo necesario.
 
 ## Consumo
 

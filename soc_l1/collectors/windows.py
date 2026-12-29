@@ -63,17 +63,19 @@ def seen_from_here(path):
 
 
 # powershell.exe [opciones que no ejecutan nada] -File "script" …
-PS_FILE = re.compile(r'^(?:"[^"]*"|[^\s"]+)(?:\s+-(?:NoProfile|NonInteractive|NoLogo|Sta|Mta|(?:WindowStyle|ExecutionPolicy)\s+\w+))*\s+-File\s+(?:"([^"]+)"|([^\s"]+))(?=\s|$)(.*)$', re.I | re.S)
-PS_ARGS = re.compile(r"(?:\s+-?[\w.]{1,40})*\s*")  # un argumento más complejo podría ser código
+# Windows separa solo con espacio y tabulador; con otro espacio Unicode, lo que se ve acá no sería lo que se ejecuta
+PS_FILE = re.compile(r'^(?:"[^"]*"|[^ "]+)((?: +-(?:NoProfile|NonInteractive|NoLogo|Sta|Mta|(?:WindowStyle|ExecutionPolicy) +[a-z]+))*) +-File +(?:"([^"]+)"|([^ "]+))(?= |$)(.*)$', re.I | re.A)
+PS_ARGS = re.compile(r"(?: +-?[\w.]{1,40})* *", re.A)  # un argumento más complejo podría ser código
 
 
 def ps_script(p):
     """Script que ejecuta un PowerShell, con su huella, para poder permitir ese contenido exacto. Vacío ante cualquier duda."""
-    m = PS_FILE.match(p["cmd"])
+    cmd = p["cmd"].replace("\t", " ")
+    m = None if re.search(r"[^\S ]|[\x00-\x1f]", cmd) else PS_FILE.match(cmd)
     shell = re.sub(r"^/mnt/([a-z])/", r"\1:/", (powershell() or "").replace("\\", "/"), flags=re.I).lower()
     if not m or not shell or p["path"].replace("\\", "/").lower() != shell:  # otro programa con ese nombre podría ejecutar cualquier cosa
         return {}
-    path = m[1] or m[2]
+    path = m[2] or m[3]
     if not re.match(r"^[A-Za-z]:[\\/]", path) or ntpath.normpath(path) != path.replace("/", "\\"):  # con «..» no se sabe a simple vista dónde está
         return {}
     try:
@@ -82,8 +84,9 @@ def ps_script(p):
     except (OSError, ValueError):
         return {"Script": path}
     started = int(p.get("start") or 0) / 1e7 - 11644473600
-    # Cambiado después de arrancar: lo que hay ahora puede no ser lo que se ejecutó
-    if len(data) > 5_000_000 or max(st.st_mtime, st.st_ctime) >= started or not PS_ARGS.fullmatch(m[3]):
+    # Cambiado después de arrancar: lo que hay ahora puede no ser lo que se ejecutó. Es una ayuda, no una prueba: las fechas se pueden falsificar
+    # Sin -NoProfile también corre el perfil, que no está en la huella
+    if len(data) > 5_000_000 or max(st.st_mtime, st.st_ctime) >= started or not PS_ARGS.fullmatch(m[4]) or "-noprofile" not in m[1].lower():
         return {"Script": path}
     return {"Script": path, "ScriptHash": hashlib.sha256(data).hexdigest()}
 
