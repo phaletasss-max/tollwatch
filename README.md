@@ -42,14 +42,15 @@ Se detiene con Ctrl+C o cerrando la ventana. De fábrica solo observa y avisa: c
 | **Avisa** | Una notificación del sistema, aunque tengas la página cerrada |
 | **Explica de dónde vino** | Qué programa abrió a cuál, con qué comando, quién lo firmó y con quién habló |
 | **Responde** | Pausar, terminar o poner en cuarentena un programa tuyo, con confirmación |
-| **Pregunta a una IA, si querés** | Claude, GPT o Gemini revisan las alertas y proponen qué hacer, con tu propia clave |
+| **Pregunta a una IA, si querés** | Claude, GPT o Gemini revisan las alertas, te ayudan a configurar y escriben informes, con tu propia clave |
 | **Enseña** | Ocho lecciones con ataques simulados, para quien nunca vio un SOC |
 
 ### El analista con IA
 
 ![Analista IA](docs/analista.png)
 
-Está apagado hasta que cargás una clave de API. Podés ver el texto exacto antes de enviarlo, y tu usuario, tu equipo y las direcciones de tu red salen
+Es un chat: explica alertas, propone cambios de configuración y escribe informes de seguridad para descargar. Está apagado hasta que cargás una clave de API, que
+queda en tu equipo, fuera del proyecto. Podés ver el texto exacto antes de enviarlo, y tu usuario, tu equipo y las direcciones de tu red salen
 cambiados por nombres genéricos. Propone acciones y vos las aplicás con un clic. En modo automático solo deja notas, escala y cierra alertas leves; pausar
 un programa hay que habilitarlo aparte, y nunca termina ni borra nada por su cuenta. [Cómo se usa](docs/USO.md#analista-ia).
 

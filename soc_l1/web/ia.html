@@ -11,28 +11,31 @@
 <header>
   <strong class="brand">TollWatch <span>analista IA</span></strong>
   <span id="saved" role="status"></span>
+  <button id="to-setup">Clave y conexión</button>
   <a class="btn" href="/carretera">Carretera</a>
   <a class="btn" id="to-panel" href="/">Panel completo</a>
 </header>
 <main>
   <h1>Analista IA</h1>
-  <p class="dim">Claude, GPT o Gemini leen tus alertas, te las explican y proponen qué hacer. Usa tu propia clave de API, y cada consulta la cobra ese servicio.</p>
-  <details id="setup"><summary>Conexión</summary><div id="connection"></div></details>
-  <section id="ask" aria-label="Consultar" hidden>
+  <p class="dim">Claude, GPT o Gemini leen tus alertas, te ayudan a configurar TollWatch y escriben informes. Usa tu propia clave de API, y cada consulta la cobra ese servicio.</p>
+  <details id="setup"><summary>Clave y conexión</summary><div id="connection"></div></details>
+  <section id="runs" aria-label="Conversación"></section>
+  <section id="ask" aria-label="Escribir" hidden>
+    <p id="msg" role="status"></p>
+    <pre id="sent" tabindex="0" aria-label="Texto que se enviaría" hidden></pre>
     <form id="form">
-      <label for="question">Preguntá algo, o pedile que revise todo</label>
-      <textarea id="question" rows="2" maxlength="2000" placeholder="¿Hay algo urgente? ¿Por qué python abrió un puerto?"></textarea>
+      <label for="question">Preguntá algo o pedí un cambio de configuración</label>
+      <textarea id="question" rows="2" maxlength="2000" placeholder="Avisame solo de lo crítico"></textarea>
       <div class="row">
-        <button class="main" id="send">Preguntar</button>
+        <button class="main" id="send">Enviar</button>
         <button type="button" id="review">Revisar las abiertas</button>
+        <span class="row pair"><button type="button" id="write">Crear informe</button>
+        <select id="days" aria-label="Período del informe"><option value="1">del último día</option><option value="7" selected>de 7 días</option><option value="30">de 30 días</option></select></span>
         <button type="button" id="preview">Ver qué se envía</button>
       </div>
     </form>
     <p id="about" class="dim"></p>
-    <p id="msg" role="status"></p>
-    <pre id="sent" tabindex="0" aria-label="Texto que se enviaría" hidden></pre>
   </section>
-  <section id="runs" aria-label="Respuestas"></section>
 </main>
 <script src="/session.js"></script>
 <script src="/forensics.js"></script>

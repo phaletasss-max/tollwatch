@@ -10,6 +10,8 @@ dist/
 *.db-wal
 *.log
 *.pem
+ia.json
+access.key
 .claude/
 .env
 /narracion/*.mp3

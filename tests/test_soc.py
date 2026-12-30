@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from soc_l1 import access, analyst, scripts, server, tokens
+from soc_l1 import access, advice, analyst, scripts, server, tokens
 from soc_l1.collectors.base import NO_PROC, Tracker
 from soc_l1.collectors.files import FileCollector
 from soc_l1.collectors.logs import AUTH_LINE, SuricataCollector, Tail, log_event
@@ -825,7 +825,7 @@ class ServerTest(unittest.TestCase):
                                   call("/api/policy/add", {"kind": "ip", "value": "10.0.0.9", "action": "avisar"}, X_SOC="1")[0]], [403, 400, 200, 200])
                 view = json.loads(call("/api/policy")[1])
                 self.assertEqual((len(view["policy"]["lists"]), next(r["level"] for r in view["rules"] if r["key"] == "RED-020")), (2, 15))
-                self.assertEqual([call(p)[0] for p in ("/config", "/config.js", "/config.css", "/forensics.js", "/neural.js", "/aprender", "/aprender.js", "/claude.js", "/ia", "/ia.js", "/api/ia", "/api/forensics?kind=flows&id=999999", "/api/forensics?kind=settings&id=1")], [200] * 11 + [404, 400])
+                self.assertEqual([call(p)[0] for p in ("/config", "/config.js", "/config.css", "/forensics.js", "/neural.js", "/aprender", "/aprender.js", "/claude.js", "/ia", "/ia.js", "/api/ia", "/api/ia/informe?id=1&formato=html", "/api/forensics?kind=flows&id=999999", "/api/forensics?kind=settings&id=1")], [200] * 11 + [400, 404, 400])
                 self.assertIn(b"road.js", call("/", base=f"http://127.0.0.1:{road}")[1])
                 self.assertEqual([call("/api/state", base=f"http://127.0.0.1:{road}")[0], call("/api/state", base=f"http://127.0.0.1:{road}", Host="malo.example")[0]], [200, 403])
                 self.assertEqual([call("/api/actions")[0], call("/api/respond", {"action": "terminar", "kind": "procs", "id": 1})[0], call("/api/respond", {"action": "terminar", "kind": "procs", "id": 999999}, X_SOC="1")[0],
@@ -843,7 +843,7 @@ class ServerTest(unittest.TestCase):
                 session["X_SOC_Page"] = json.loads(call("/login", {"key": key}, far, X_SOC="1")[1])["page"]
                 self.assertEqual([call("/api/respond", {"action": "terminar", "kind": "procs", "id": 1}, far, X_SOC="1", **session)[0], call("/api/restore", {"id": 1}, far, X_SOC="1", **session)[0],
                                   call("/api/policy", {"auto": {"mode": "real"}}, far, X_SOC="1", **session)[0]], [403, 403, 403])
-                self.assertEqual([call("/api/ia", base=far, **session)[0], *(call("/api/ia/" + p, {"kind": "revisar"}, far, X_SOC="1", **session)[0] for p in ("consulta", "previa", "clave", "config"))], [403] * 5)
+                self.assertEqual([call("/api/ia", base=far, **session)[0], *(call("/api/ia/" + p, {"kind": "revisar"}, far, X_SOC="1", **session)[0] for p in ("consulta", "previa", "clave", "config", "aplicar")), call("/api/ia/informe?id=1&formato=html", base=far, **session)[0]], [403] * 7)
                 self.assertEqual([call("/api/ia/consulta", {"kind": "revisar"}, X_SOC="1")[0], call("/api/ia/config", {"mode": "consultar"}, X_SOC="1")[0], call("/api/ia/consulta", {})[0]], [502, 400, 403])  # apagado, sin clave, otra web
                 self.assertEqual([call("/api/policy", {"notify": {"on": False}}, far, X_SOC="1", **session)[0], call("/api/notify/test", {}, far, X_SOC="1", **session)[0], call("/api/notify/test", {})[0]], [403, 403, 403])
                 self.assertEqual([call("/api/state", base=far, **session)[0], call("/api/rule", rule, far, **session)[0], call("/api/ingest", {}, far, **session)[0],
@@ -1423,6 +1423,96 @@ class AnalystTest(Base):
             self.assertEqual((net.call_count, self.ia.view()["runs"][0]["sent"]), (1, 2))
             with self.assertRaisesRegex(analyst.Problem, "tope"):
                 self.ia.ask()
+
+    def chat(self, *tweaks, question="ayudame a configurarlo"):
+        said = {**json.loads(self.reply()), "ajustes": [{"tipo": t, "clave": k, "valor": v, "motivo": "porque sí"} for t, k, v in tweaks]}
+        with unittest.mock.patch("soc_l1.analyst.call", return_value=(json.dumps(said), 1, 1)) as net:
+            return self.ia.ask("pregunta", question), net.call_args[0][4]
+
+    def policy(self):
+        def set_policy(d):
+            self.det.policy.set(d, save=True)
+        self.soc.set_policy = set_policy
+        return lambda: self.det.policy.data
+
+    def test_configurar_desde_el_chat(self):
+        now = self.policy()
+        self.alert(RemoteIp="10.1.2.3", CommandLine="/home/marta-gil/app/x.sh")
+        run, text = self.chat(("avisos", "", "15"), ("nivel_regla", "NIX-001", "3"), ("puertos_estrictos", "", "si"), ("permitir_puerto", "8080", "escucha"), ("apagar_regla", "NIX-034", ""))
+        self.assertIn("NIX-001 nivel", text)
+        self.assertEqual([bool(x["riesgo"]) for x in run["ajustes"]], [True, True, False, True, True])
+        self.assertEqual((now()["notify"]["level"], now()["lists"], self.det.disabled), (12, [], set()))  # proponer no cambia nada
+        for i in range(5):
+            self.ia.apply(run["id"], i)
+        self.assertEqual((now()["notify"]["level"], now()["levels"], now()["strict_ports"], now()["lists"][0]["value"], self.det.disabled), (15, {"NIX-001": 3}, True, "8080", {"NIX-034"}))
+        self.assertTrue(all(x["hecha"] for x in self.ia.view()["runs"][0]["ajustes"]))
+        self.assertIn("(aplicado)", self.chat()[1])  # se acuerda de lo anterior
+        run, text = self.chat(("avisar_ip", "equipo-local-1", ""), ("permitir_programa", "/home/persona-1/app/x.sh", ""), ("avisar_ip", "este-equipo", ""), ("avisar_programa", "persona-99", ""))
+        self.assertNotIn("10.1.2.3", text)
+        self.assertEqual([x["clave"] for x in run["ajustes"]], ["10.1.2.3", "/home/marta-gil/app/x.sh"])  # los reemplazos vuelven al dato real
+        old = self.chat(("plazo", "alta", "30"), ("dias_guardados", "", "7"))[0]
+        self.soc.cfg["retention_days"] = 5  # cambió desde que la persona lo leyó
+        with self.assertRaisesRegex(ValueError, "cambió"):
+            self.ia.apply(old["id"], 1)
+        for bad in ((old["id"], 9), (old["id"], -1), (999, 0)):
+            with self.assertRaises(ValueError):
+                self.ia.apply(*bad)
+
+    def test_la_ia_no_puede_proponer_algo_peligroso(self):
+        self.policy()
+        for bad in (("respuesta_automatica", "", "real"), ("permitir_programa", "*", ""), ("permitir_programa", "*.exe", ""), ("permitir_programa", "/home/*", ""), ("permitir_programa", "[!x]*", ""), ("permitir_programa", "C:\\*", ""),
+                    ("permitir_ip", "0.0.0.0/0", ""), ("permitir_ip", "10.0.0.0/8", ""), ("permitir_ip", "::/0", ""), ("permitir_puerto", "1-65535", "todas"), ("nivel_regla", "NIX-001", "0"), ("nivel_regla", "NO-EXISTE", "5"),
+                    ("nivel_regla", "POL-001", "1"), ("avisos", "", "3"), ("dias_guardados", "", "0"), ("dias_guardados", "", "-1"), ("borrar_todo", "", ""), ("permitir_programa", "a\u202eexe.txt", ""), ("encender_regla", "NIX-001", ""), ("avisos", "", "12")):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                advice.resolve(self.soc, *bad)
+        self.assertEqual(self.chat(("permitir_programa", "*", ""), ("respuesta_automatica", "", "real"))[0]["ajustes"], [])
+        for good in (("permitir_programa", "/home/ana/proyecto/*", ""), ("permitir_programa", "python3", ""), ("permitir_ip", "192.0.2.0/24", ""), ("respuesta_automatica", "", "apagado")):
+            self.assertTrue(advice.resolve(self.soc, *good)[1], good)  # se puede, con advertencia
+
+    def test_informe(self):
+        evil = "<img src=x onerror=alert(1)>|[x](javascript:1)"
+        aid = self.alert(who=evil)
+        self.alert(who="viejo")
+        with self.store.lock, self.store.db:
+            self.store.db.execute("UPDATE alerts SET last=last-3*86400 WHERE id!=?", (aid,))
+            self.store.db.execute("UPDATE alerts SET title=? WHERE id=?", (f"{evil} de 10.1.2.3", aid))
+        said = json.dumps({"titulo": evil, "resumen": evil, "limites": "", "recomendaciones": [evil], "hallazgos": [{"titulo": "x", "gravedad": "alta", "alertas": [aid, 99], "que_paso": evil, "que_hacer": "y"}, {"titulo": "x", "gravedad": "otra", "alertas": [], "que_paso": "", "que_hacer": ""}]})
+        with unittest.mock.patch("soc_l1.analyst.call", return_value=(said, 1, 1)):
+            run = self.ia.ask("informe", days=1)
+        self.assertEqual((run["sent"], run["informe"]["datos"]["total"], [h["alertas"] for h in run["informe"]["hallazgos"]]), (1, 1, [[aid]]))  # las cifras no salen de la IA
+        page, ctype, name = self.ia.document(run["id"], "html")
+        text = self.ia.document(run["id"], "md")[0]
+        self.assertEqual((ctype, name[-5:]), ("text/html", ".html"))
+        self.assertNotIn("<img", page)
+        self.assertNotRegex(text, r"(?<!\\)[<\[]")
+        self.assertNotIn("10.1.2.3", page + text)
+        self.assertIn("equipo-local-", page)
+        for bad in ((run["id"], "exe"), (999, "html")):
+            with self.assertRaises(ValueError):
+                self.ia.document(*bad)
+        with self.assertRaises(ValueError):
+            self.ia.ask("informe", days=5000)
+
+    def test_la_clave_no_sale_del_equipo(self):
+        self.alert(CommandLine=f"curl -H x:{self.KEY}")
+        for hide in (True, False):
+            self.ia.configure({"hide": hide})
+            self.assertNotIn(self.KEY, self.ia.prepare()[0])  # aunque un programa la lleve en su comando
+        for pasted in (f"mi clave es {self.KEY}", "usá sk-ant-api03-" + "a" * 40, "sk-proj-" + "b" * 40, "AIza" + "c" * 35, "AQ." + "d" * 40):
+            with self.assertRaisesRegex(ValueError, "clave de API"):
+                self.ia.ask("pregunta", pasted)
+        self.assertNotIn(self.KEY, json.dumps([self.ia.view(), self.store.query("SELECT * FROM ia"), self.store.query("SELECT * FROM settings")]))
+        self.assertNotIn(analyst.ROOT, self.ia.keyfile.resolve().parents)
+        inside = self.ia.keyfile
+        self.ia.keyfile = analyst.ROOT / "datos" / "ia.json"
+        with self.assertRaisesRegex(ValueError, "dentro del proyecto"):
+            self.ia.set_key("openai", self.KEY)
+        self.assertFalse(self.ia.keyfile.exists())
+        self.ia.keyfile = inside
+        self.assertIn("ia.json", (analyst.ROOT / ".gitignore").read_text("utf-8").split())
+        proxies = {"https": "http://127.0.0.1:8890", "http": "http://proxy.example:3128"}
+        with unittest.mock.patch("urllib.request.getproxies", return_value=proxies), unittest.mock.patch("soc_l1.analyst.OWN_PROXY", {8890}):
+            self.assertEqual(analyst._proxies(), {"http": "http://proxy.example:3128"})  # el proxy de TollWatch no la ve
 
     def test_clave_y_configuracion(self):
         if os.name != "nt":

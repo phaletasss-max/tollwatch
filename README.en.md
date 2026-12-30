@@ -34,10 +34,11 @@ By default it only watches and warns.
 | **Notifies** | A system notification, even with the page closed |
 | **Shows where it came from** | Which program opened which, with what command, who signed it and who it talked to |
 | **Responds** | Pause, terminate or quarantine one of your programs, after you confirm |
-| **Asks an AI, if you want** | Claude, GPT or Gemini review the alerts and suggest what to do, using your own API key |
+| **Asks an AI, if you want** | Claude, GPT or Gemini review the alerts, help you configure it and write reports, using your own API key |
 | **Teaches** | Eight lessons with simulated attacks, for people who have never seen a SOC |
 
-The AI analyst is off until you add a key. You can read the exact text before it is sent, and your username, machine name and local addresses are replaced
+The AI analyst is a chat that explains alerts, suggests settings and writes downloadable security reports. It is off until you add a key, which stays on your
+machine, outside the project folder. You can read the exact text before it is sent, and your username, machine name and local addresses are replaced
 with generic names. It suggests actions and you apply them. In automatic mode it only adds notes, escalates and closes minor alerts. Pausing a program needs a
 separate opt-in, and it never terminates or deletes anything on its own.
 

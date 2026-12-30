@@ -210,18 +210,28 @@ Una IA lee las alertas, te las explica y propone qué hacer. Está apagada hasta
 suscripción a ChatGPT, Claude o Gemini no la incluye.
 
 1. Abrí **Analista IA**, en la carretera o en el panel, y elegí Claude, GPT o Gemini.
-2. Creá la clave con el enlace que aparece, ponele un límite de gasto en ese servicio y pegala. Queda en un archivo que solo lee tu usuario.
-3. Elegí cuándo consulta:
+2. Creá la clave con el enlace que aparece, ponele un límite de gasto en ese servicio, pegala y tocá **Guardar clave**. Se prueba y, si funciona, se abre el chat.
+3. Si querés que también revise sola, cambialo en **Clave y conexión**:
 
 | Modo | Qué hace |
 |---|---|
-| Solo cuando le pregunto | Explica y propone. Cada acción se aplica con un clic tuyo |
+| Solo cuando le pregunto | Conversa, propone y escribe informes. Cada acción se aplica con un clic tuyo |
 | Automático | Revisa sola las alertas nuevas desde el nivel que elijas. Por su cuenta deja notas, escala y cierra las de nivel menor a 7 que considere normales con confianza alta |
 
 En automático, **pausar programas** se habilita aparte: solo en alertas de nivel 12 o más que considere peligrosas con confianza alta, y hasta 3 en 10 minutos.
 Terminar un programa, silenciar una alerta o cerrar una grave siempre queda propuesto, para que lo decidas vos.
 
-**Qué se envía.** Hasta 30 alertas abiertas, con los comandos y las líneas de script que las causaron. «Ver qué se envía» muestra el texto exacto. Tu usuario, el
+**Configurar conversando.** Contale cómo usás la computadora o pedile algo concreto: «avisame solo de lo crítico», «uso el puerto 8080 para mis proyectos». Propone
+cambios de notificaciones, niveles, puertos, direcciones, programas y plazos, y cada uno tiene su botón **Aplicar**. Si un cambio te deja menos protegido, lo dice y pide
+confirmación. No puede activar el corte automático real ni permitir cosas muy amplias, como todos los programas.
+
+**Informes.** Elegí el período y tocá **Crear informe**. Las cifras y la lista de alertas las calcula TollWatch; el texto lo escribe la IA. Para tenerlo en PDF, abrí el
+archivo descargado y elegí Imprimir, Guardar como PDF. Leelo antes de compartirlo.
+
+**Dónde queda la clave.** En `ia.json`, en la carpeta de datos de tu usuario, fuera del proyecto: no se sube a GitHub. La página muestra la ruta exacta. Solo se envía al servicio
+que elegiste, y no vuelve a mostrarse. Un programa que ya corre con tu cuenta podría leer ese archivo: si sospechás de uno, borrá la clave en la página del servicio.
+
+**Qué se envía.** Hasta 30 alertas, con los comandos y las líneas de script que las causaron. En el chat va además tu configuración actual. «Ver qué se envía» muestra el texto exacto. Tu usuario, el
 nombre del equipo, los correos y las direcciones de tu red se cambian por nombres genéricos, y las contraseñas y tokens reconocidos se ocultan siempre. No es
 perfecto: si trabajás con datos delicados, mirá la vista previa o no lo actives. Cada servicio trata lo que recibe según sus propios términos.
 

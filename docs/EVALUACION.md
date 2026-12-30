@@ -16,7 +16,7 @@ no con una clave real, y lo que falta para el 100 depende de usarlo y de que lo 
 | Avisar y responder | 7 | 9 de 10 | Avisa con la página cerrada. Probado en Windows; en Linux, macOS y Android falta verlo en un equipo real |
 | Fácil para empezar | 8 | 9 de 10 | Hay un modo para aprender con ocho lecciones. Las siete vistas pasan sin fallas la revisión automática de accesibilidad de axe-core, que no cubre todo: falta probarlo con un lector de pantalla. Todavía no lo probó nadie que empiece de cero |
 | Seguridad propia | 8 | 9 de 10 | El panel local puede pedir clave (`--clave`). Falta que lo revise alguien de afuera |
-| Pruebas y madurez | 3 | 3 de 5 | 100 pruebas automáticas, pero una semana de desarrollo y una sola persona usándolo |
+| Pruebas y madurez | 3 | 3 de 5 | 104 pruebas automáticas, pero una semana de desarrollo y una sola persona usándolo |
 
 ## Cómo se midió la detección
 

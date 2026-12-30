@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.2.0 (30/12/2026)
+
+- **Chat para configurar TollWatch:** la IA propone cambios concretos y vos los aplicás con un clic. Lo que baja la protección se advierte y pide confirmación.
+- **Informes de seguridad** de 1, 7 o 30 días, para descargar como página (se imprime a PDF) o en Markdown.
+- Al guardar la clave se prueba y se abre el chat.
+- La clave de API no pasa por el proxy de TollWatch, no se guarda si la carpeta de datos está dentro del proyecto y se rechaza si la pegás en el chat.
+
 ## 1.1.0 (30/12/2026)
 
 - **Analista IA:** Claude, GPT o Gemini revisan las alertas, contestan preguntas y proponen qué hacer. Apagado de fábrica y con tu propia clave.

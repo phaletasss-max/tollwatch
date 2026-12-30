@@ -1,9 +1,12 @@
 .ia header { align-items: center; gap: 6px 14px; } .ia header .btn { margin: 6px 0; }
 #saved { margin-left: auto; color: var(--ok); font-size: 13px; } #saved.bad { color: var(--critica); }
-.ia main { display: block; overflow: auto; padding: 18px 20px 60px; } .ia main > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.ia main { display: flex; flex-direction: column; overflow: auto; padding: 18px 20px 0; } .ia main > * { flex: none; width: 100%; } #runs { flex: 1 0 auto; padding-bottom: 14px; } .ia main > * { max-width: 860px; margin-left: auto; margin-right: auto; }
 .ia h1 { font-size: 20px; margin: 0 auto 4px; } .ia h2 { font-size: 16px; margin: 0 0 8px; line-height: 1.4; } .ia h3 { font-size: 14px; margin: 18px 0 8px; }
 .dim { color: var(--dim); } .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ia button, .ia .btn { padding: 6px 12px; } .ia .main { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; } .ia button:disabled { opacity: .55; cursor: default; }
+#ask { position: sticky; bottom: 0; border-radius: 6px 6px 0 0; box-shadow: 0 -6px 18px rgb(0 0 0 / .18); } #ask p { margin: 6px 0 0; } #sent { margin: 0 0 8px; }
+.me { position: relative; width: fit-content; max-width: 80%; margin: 22px 0 0 auto; padding: 9px 14px; border-radius: 6px; background: var(--sel); white-space: pre-line; overflow-wrap: anywhere; } .turn { scroll-margin-top: 8px; }
+.hide { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; } .run { position: relative; } .pair { flex-wrap: nowrap; gap: 4px; } .pair select { width: auto; } .warn { color: var(--media); } .ideas, .files { margin-top: 14px; } .run ol { padding-left: 22px; } code { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
 details, #ask, .run { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px; margin-top: 14px; }
 summary { cursor: pointer; font-weight: 600; } #connection { display: grid; gap: 14px; padding-top: 12px; }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; } legend { padding: 0 0 6px; font-weight: 600; }
@@ -13,8 +16,8 @@ fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; } legend {
 .field { display: grid; gap: 5px; } .field input, .field select, textarea, .ia select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px; width: 100%; } .field input[type=number] { width: 110px; }
 #form { display: grid; gap: 8px; } textarea { resize: vertical; } #msg:empty, #about:empty { display: none; }
 #sent { max-height: 340px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.45 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 10px; }
-.run .meta { color: var(--dim); font-size: 13px; margin: 0 0 8px; } .run .say { font-size: 16px; line-height: 1.55; white-space: pre-line; margin: 0; max-width: 70ch; }
+.run .meta { color: var(--dim); font-size: 13px; margin: 10px 0 0; } .run h2 + .meta { margin: 0 0 8px; } .run .say { font-size: 16px; line-height: 1.55; white-space: pre-line; margin: 0; max-width: 70ch; }
 .opinions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .opinions > li { border: 1px solid var(--line); border-left: 4px solid var(--dim); border-radius: 4px; padding: 9px 12px; overflow-wrap: anywhere; }
 .opinions p { margin: 4px 0; } .opinions .peligroso { border-left-color: var(--critica); } .opinions .sospechoso { border-left-color: var(--media); } .opinions .normal { border-left-color: var(--ok); }
 .done { color: var(--ok); } .bad { color: var(--critica); } .mono { font-family: var(--mono); font-size: 12.5px; }
-@media (max-width: 620px) { .ia main { padding: 12px 10px 40px; } .three { grid-template-columns: 1fr; } .field input, .field select, textarea { font-size: 16px; } }
+@media (max-width: 620px) { .ia main { padding: 12px 10px 0; } #ask { padding: 8px 10px; } #ask label, #about { display: none; } #ask .row { gap: 6px; } #question { height: 44px; } #ask .row button { padding: 6px 9px; } .three { grid-template-columns: 1fr; } .field input, .field select, textarea { font-size: 16px; } }

@@ -11,7 +11,7 @@ PATTERNS = [
     ("Anthropic", re.compile(r"\bsk-ant-[\w-]{16,}"), True),
     ("OpenAI u otro servicio (sk-)", re.compile(r"\bsk-[\w-]{20,}"), True),
     ("AWS", re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"), True),
-    ("Google", re.compile(r"\bAIza[\w-]{30,}"), True),
+    ("Google", re.compile(r"\b(?:AIza[\w-]{30,}|AQ\.[\w-]{30,})"), True),
     ("Slack", re.compile(r"\bxox[abeprs]-[\w-]{10,}"), True),
     ("Hugging Face", re.compile(r"\bhf_[A-Za-z0-9]{20,}"), True),
     ("npm", re.compile(r"\bnpm_[A-Za-z0-9]{30,}"), True),

@@ -121,7 +121,7 @@ def discover(self):
     threading.Thread(target=traffic, daemon=True).start()
 
 
-def fake_ai(provider, key, model, system, text):
+def fake_ai(provider, key, model, system, text, schema):
     """Respuesta de ejemplo: la demostración no envía nada."""
     alerts = json.loads(text[text.index("{"):text.rindex("</datos>")])["alertas"]
     by = {a["regla"]: a["id"] for a in reversed(alerts)}
@@ -134,6 +134,19 @@ def fake_ai(provider, key, model, system, text):
             out.append({"id": by[rule], "veredicto": verdict, "confianza": "alta", "explicacion": why})
             acts.append({"alerta": by[rule], "tipo": act, "motivo": reason})
     time.sleep(1)
+    ids = lambda *rules: [by[r] for r in rules if r in by]
+    if "hallazgos" in schema["properties"]:
+        return json.dumps({
+            "titulo": "Informe de seguridad semanal", "resumen": "Hubo un incidente grave: raro.exe, un programa sin firma, se conectó varias veces con una dirección de una lista de amenazas y se instaló para arrancar solo.\n\nTambién hubo intentos de adivinar un usuario por SSH. No hay señales de que hayan entrado.",
+            "hallazgos": [{"titulo": "Un programa sin firma habla con una dirección peligrosa", "gravedad": "critica", "alertas": ids("IOC-001"), "que_paso": "raro.exe se ejecutó desde Descargas y se comunicó por el puerto 4444. Además se agregó al inicio de Windows.", "que_hacer": "Pausarlo, ponerlo en cuarentena y quitarlo del inicio. Cambiar las contraseñas usadas en esta PC."},
+                          {"titulo": "Word abrió PowerShell oculto", "gravedad": "alta", "alertas": ids("PROC-004"), "que_paso": "Un documento lanzó una consola escondida con una orden codificada.", "que_hacer": "Buscar qué documento fue, no volver a abrirlo y borrarlo."},
+                          {"titulo": "Intentos de entrar por SSH", "gravedad": "media", "alertas": ids("AUTH-002"), "que_paso": "Una dirección probó doce usuarios seguidos.", "que_hacer": "Usar claves en lugar de contraseñas y cerrar el puerto en el router."}],
+            "recomendaciones": ["Aislar raro.exe hoy.", "Encontrar el documento de Word y borrarlo.", "Desactivar las contraseñas en SSH."], "limites": "No se sabe cómo llegó raro.exe a la carpeta Descargas."}), 4820, 610
+    if "ajustes" in schema["properties"]:
+        tweak = lambda kind, k, v, why: {"tipo": kind, "clave": k, "valor": v, "motivo": why}
+        return json.dumps({"resumen": "Te propongo tres cambios. Con los dos primeros te enterás antes de lo peligroso, y con el tercero dejás de recibir avisos de un programa conocido.\n\n¿Usás escritorio remoto en esta PC? Si no lo usás, conviene vigilar también el puerto 3389.",
+                           "alertas": [], "acciones": [], "ajustes": [tweak("avisos", "", "7", "Te llega una notificación también por lo sospechoso."), tweak("puertos_estrictos", "", "si", "Si un programa nuevo abre un puerto a la red, te enterás enseguida."),
+                                                                      tweak("permitir_programa", "Teams.exe", "", "Es un programa firmado que abrís todos los días.")]}), 6350, 290
     said = "Hay algo urgente: raro.exe se conecta con un equipo peligroso y se instaló para arrancar solo. Empezá por pausarlo.\n\nDespués mirá qué documento de Word abrió PowerShell. Los intentos por SSH no parecen haber entrado."
     return json.dumps({"resumen": said, "alertas": out, "acciones": acts}), 4210, 380
 

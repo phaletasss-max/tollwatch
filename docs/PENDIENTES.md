@@ -5,6 +5,7 @@
 ## Hecho el 30/12/2026
 
 - **Analista IA:** Claude, GPT y Gemini, en `/ia`. Revisa, contesta y propone; en automático hace solo lo reversible. Las tres direcciones responden y rechazan una clave falsa como se espera.
+- Chat para configurar TollWatch e informes de seguridad para descargar.
 - Cerrar juntas las alertas abiertas de una misma regla.
 - Accesibilidad: revisada con axe-core en las siete vistas y los dos temas, sin fallas.
 - README corto, versión en inglés, `REFERENCIA.md`, `CHANGELOG.md` y plantillas para reportar problemas.

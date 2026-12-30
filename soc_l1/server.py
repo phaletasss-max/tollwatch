@@ -328,8 +328,14 @@ def make_handler(soc, access=None, port=None, lock=None):
                     q = parse_qs(url.query)
                     d = forensics.build(soc, q["kind"][0], int(q["id"][0]))
                     self.json(200 if d else 404, d)
-                elif url.path == "/api/ia":  # gasta saldo y muestra datos: solo desde el propio equipo
-                    self.json(403, {"error": "el analista con IA solo se usa desde el propio equipo"}) if access else self.json(200, soc.analyst.view())
+                elif url.path.startswith("/api/ia") and access:  # gasta saldo y muestra datos: solo desde el propio equipo
+                    self.json(403, {"error": "el analista con IA solo se usa desde el propio equipo"})
+                elif url.path == "/api/ia":
+                    self.json(200, soc.analyst.view())
+                elif url.path == "/api/ia/informe":
+                    q = parse_qs(url.query)
+                    text, ctype, name = soc.analyst.document(int(q["id"][0]), q["formato"][0])
+                    self.send(200, text, ctype, [("Content-Disposition", f'attachment; filename="{name}"')])
                 elif url.path in ("/api/respond", "/api/actions"):
                     q = parse_qs(url.query)
                     d = soc.responder.view() if url.path == "/api/actions" else soc.responder.info(q["kind"][0], int(q["id"][0]))
@@ -365,8 +371,10 @@ def make_handler(soc, access=None, port=None, lock=None):
                     if not ia.key(d["provider"]):
                         raise Problem("Falta la clave de API.")
                     return self.json(200, {"models": models(d["provider"], ia.key(d["provider"]))})
+                if what == "aplicar":
+                    return self.json(200, ia.apply(d["run"], d["index"]))
                 if what in ("previa", "consulta"):
-                    q = d.get("kind", "revisar"), d.get("question", ""), d.get("ids")
+                    q = d.get("kind", "revisar"), d.get("question", ""), d.get("ids"), d.get("days", 7)
                     if q[0] == "auto":
                         raise ValueError("consulta inválida")
                     if what == "previa":
