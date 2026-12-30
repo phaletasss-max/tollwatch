@@ -228,7 +228,7 @@ FLAT = re.compile(r"(?i)-(?:users|home)-([^\W_]{2,40})")  # C--Users-ana-proyect
 EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,4}")
 IP = re.compile(r"(?<![\w.:])(?:(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|(?=[\da-fA-F]*:[\da-fA-F]*:)[\da-fA-F:]{3,39}(?![\w:]))")
 MAC = re.compile(r"(?<![\w:-])(?:[\da-fA-F]{2}[:-]){5}[\da-fA-F]{2}(?![\w:-])")
-COMMON = {"public", "default", "all users", "user", "usuario", "root", "admin", "administrator", "system", "runner"}
+COMMON = {"public", "default", "all users", "user", "usuario", "root", "admin", "administrator", "system", "runner", "persona", "equipo"}
 
 
 def profiles():
@@ -243,18 +243,20 @@ def profiles():
 
 
 class Mask:
-    """Cambia lo que identifica a la persona por palabras genéricas. El mismo dato recibe siempre el mismo reemplazo, y `back` lo deshace."""
+    """Cambia lo que identifica a la persona por palabras genéricas. El mismo dato recibe siempre el mismo reemplazo.
 
-    def __init__(self, texts, own=(), people=(), programs=()):
-        self.own, names = set(own), {n for t in texts for m in (*HOME.findall(t), *FLAT.findall(t)) for n in (m.strip(), m.split()[0] if m.split() else "")}
-        names = {n for n in names if n.lower() not in programs}  # «/home/powershell» en un comando no puede tapar a PowerShell
-        names.update(p.split("\\")[-1] for p in (*people, *profiles()))
+    Las cuentas de este equipo se ocultan en cualquier parte. Un nombre que solo figura en un registro se oculta en su ruta y nada más:
+    si no, con «/home/powershell» un atacante haría desaparecer la palabra PowerShell de todo lo que lee la IA."""
+
+    def __init__(self, own=(), people=()):
+        self.own, names = set(own), {p.split("\\")[-1] for p in (*people, *profiles())}
         for get in (getpass.getuser, socket.gethostname):
             try:
                 names.add(get())
             except Exception:  # sin usuario o nombre de equipo conocidos
                 pass
         names = sorted((n for n in names if len(n) > 2 and n.lower() not in COMMON), key=len, reverse=True)
+        self.known = {n.lower() for n in names}
         self.names = re.compile(r"(?i)(?<![^\W_])(?:" + "|".join(map(re.escape, names)) + r")(?![^\W_])") if names else None
         self.ips, self.people = {}, {}
 
@@ -269,12 +271,26 @@ class Mask:
             return m[0]  # las públicas hacen falta para saber con quién habló
         return self.ips.setdefault(m[0], f"equipo-local-{len(self.ips) + 1}")
 
+    def _name(self, name):
+        return self.people.setdefault(name, f"persona-{len(self.people) + 1}")
+
+    def _path(self, m):
+        name = m[1]
+        if m.end() == len(m.string) or m.string[m.end()] not in "\\/":  # no sigue una carpeta: después del nombre puede venir otra cosa
+            name = name.split(" ")[0]
+        if not name.strip() or name.lower() in COMMON:
+            return m[0]
+        return m[0][:m.start(1) - m.start()] + self._name(name) + m[1][len(name):]
+
     def __call__(self, text):
         text = IP.sub(self._ip, MAC.sub("[dirección física]", EMAIL.sub("[correo]", text)))
-        return self.names.sub(lambda m: self.people.setdefault(m[0], f"persona-{len(self.people) + 1}"), text) if self.names else text
+        text = FLAT.sub(self._path, HOME.sub(self._path, text))
+        return self.names.sub(lambda m: self._name(m[0]), text) if self.names else text
 
-    def back(self, text):
-        real = {v: k for d in (self.ips, self.people) for k, v in d.items()}
+    def back(self, text, value=False):
+        """Vuelve a los datos reales, para mostrarlos en este equipo. Un nombre que solo salió de un registro queda oculto, porque en la
+        próxima consulta ya no se reconocería; salvo en un valor para configurar, que tiene que ser exacto."""
+        real = {v: k for d in (self.ips, self.people) for k, v in d.items() if value or d is self.ips or k.lower() in self.known}
         return re.sub(r"\b(?:equipo-local|persona)-\d+\b", lambda m: real.get(m[0], m[0]), text)
 
 
@@ -428,24 +444,18 @@ class Analyst:
             if size > MAX_TEXT and data["alertas"]:
                 break
             data["alertas"].append(one)
-        said_before = []  # nombres ocultos en esta conversación: vuelven en las respuestas, sin la ruta que permitía reconocerlos
         if kind == "pregunta":  # para poder repreguntar
             last = self.store.query("SELECT question, result FROM ia WHERE kind='pregunta' AND ts>? ORDER BY id DESC LIMIT 6", time.time() - 3600)
             data["conversacion_anterior"] = [{"pregunta": r["question"], "respuesta": d["resumen"], "ajustes_propuestos": [x["texto"] + (" (aplicado)" if x.get("hecha") else "") for x in d.get("ajustes", [])]}
                                              for r in reversed(last) for d in [json.loads(r["result"])]]
-            said_before = [n for r in last for n in json.loads(r["result"]).get("ocultos", [])]
         data = _map(data, redact)
         ask, mask = redact(question or TASKS[kind]), None
         if self.cfg["hide"]:
-            blob = []
-            _map(data, lambda s: blob.append(s) or s)
             seen = [a["evidencia"] for a in data["alertas"]]
             if facts:  # la tabla del informe tiene más alertas que las que lee la IA
                 ids = [a["id"] for a in facts["alertas"]]
                 seen += [json.loads(r["evidence"] or "{}") for r in self.store.query(f"SELECT evidence FROM alerts WHERE id IN ({','.join('?' * len(ids))})", *ids)]
-                blob += [a["title"] for a in facts["alertas"]] + [str(v) for e in seen for v in e.values()]
-            programs = {str(e.get(k) or "").lower().rsplit(".", 1)[0] for e in seen for k in ("ProcessName", "ParentName")}
-            mask = Mask([*blob, ask], [str(e.get("LocalIp")) for e in seen], [str(e["Owner"]) for e in seen if e.get("Owner")] + said_before, programs)
+            mask = Mask([str(e.get("LocalIp")) for e in seen], [str(e["Owner"]) for e in seen if e.get("Owner")])
             data, ask = _map(data, mask), mask(ask)
             facts = facts and {**facts, "alertas": [{**a, "title": mask(a["title"])} for a in facts["alertas"]]}  # el informe se comparte
         # «</datos>» dentro de un comando no puede cerrar el bloque
@@ -478,7 +488,6 @@ class Analyst:
                     result = _map(result, mask.back)
                 if kind == "pregunta":
                     result["ajustes"] = self._tweaks(said, mask)
-                    result["ocultos"] = list(mask.people)[:100] if mask else []
             except Problem as e:  # también cuenta para el tope: puede haberse cobrado
                 self._save(kind, question, provider, model, len(sent), {"resumen": "", "error": str(e), "alertas": [], "acciones": []}, tin, tout)
                 raise
@@ -498,10 +507,10 @@ class Analyst:
     # --- Configurar desde el chat ---
     def _tweaks(self, said, mask):
         """Los cambios propuestos que se pueden aplicar. Qué hace cada uno lo describe TollWatch, no la IA."""
-        out, items, back = [], json.loads(said).get("ajustes"), mask.back if mask else str
+        out, items, back = [], json.loads(said).get("ajustes"), mask.back if mask else lambda s, value=False: s
         for x in items if isinstance(items, list) else []:
             try:
-                key = back(str(x["clave"]))
+                key = back(str(x["clave"]), True)
                 if re.search(r"\b(?:equipo-local-|persona-|este-equipo\b)", key):  # un reemplazo que no se pudo deshacer
                     continue
                 text, risk, _ = advice.resolve(self.soc, x["tipo"], key, x["valor"])
