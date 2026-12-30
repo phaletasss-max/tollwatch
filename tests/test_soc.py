@@ -1395,11 +1395,16 @@ class AnalystTest(Base):
 
         def slow(*a):  # mientras la IA piensa, la alerta pasa a ser de otro proceso
             with self.store.lock, self.store.db:
-                self.store.db.execute("UPDATE alerts SET proc_id=proc_id+1")
-            return self.reply((grave, "pausar"), verdicts=[(grave, "peligroso", "alta")]), 1, 1
+                self.store.db.execute("UPDATE alerts SET proc_id=COALESCE(proc_id,0)+1")
+            return self.reply((grave, "pausar"), (grave, "nota"), (leve2, "cerrar"), verdicts=[(grave, "peligroso", "alta"), (leve2, "normal", "alta")]), 1, 1
+        leve2 = self.alert("NIX-034", "wget")
         with unittest.mock.patch("soc_l1.analyst.call", side_effect=slow):
-            self.assertIn("cambió", self.ia.ask()["acciones"][0]["detalle"])
-        self.assertEqual(self.acted, [])
+            acts = self.ia.ask()["acciones"]
+        self.assertEqual([bool(x.get("hecha")) for x in acts], [True, True, False])  # cambiar la alerta no evita la respuesta, solo el cierre
+        self.assertIn("cambió", acts[2]["detalle"])
+        self.assertEqual(self.acted, [("pausar", "procs", 77, "auto", "NIX-001", grave)])  # el proceso que la IA vio
+        self.acted.clear()
+        self.ia.recent.clear()
         self.assertEqual(ask((grave, "pausar"), verdicts=[(grave, "peligroso", "media")]), [False])
         self.assertEqual([ask((grave, "pausar"), verdicts=[(grave, "peligroso", "alta")])[0] for _ in range(4)], [True, True, True, False])
         self.assertEqual(self.acted, [("pausar", "procs", 78, "auto", "NIX-001", grave)] * 3)

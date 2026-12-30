@@ -432,17 +432,18 @@ class Analyst:
             a = next(iter(self.store.query("SELECT * FROM alerts WHERE id=?", x["alerta"])), None)
             if not a or a["status"] != "nueva":  # la persona ya la tocó
                 continue
-            if any(a[k] != sent[a["id"]][k] for k in ("level", "proc_id", "evidence")):  # la IA opinó sobre otra cosa
-                x["detalle"] = "No se hizo: la alerta cambió mientras la IA la revisaba."
-                continue
+            was = sent[a["id"]]  # lo que la IA vio. Si cambió, solo impide cerrar: frenar lo demás le daría a un atacante cómo evitar la respuesta
             v, note = verdicts.get(a["id"]), "\n".join(filter(None, (a["note"], f"{who}: {x['motivo']}")))
             if x["tipo"] == "nota":
                 self.store.triage(a["id"], a["status"], note)
             elif x["tipo"] == "escalar":
                 self.store.triage(a["id"], "escalada", note)
             elif x["tipo"] == "cerrar" and a["level"] < 7 and v and (v["veredicto"], v["confianza"]) == ("normal", "alta"):
+                if any(a[k] != was[k] for k in ("level", "proc_id", "evidence")):
+                    x["detalle"] = "No se cerró: la alerta cambió mientras la IA la revisaba."
+                    continue
                 self.store.triage(a["id"], "cerrada", note)
-            elif x["tipo"] == "pausar" and a["proc_id"] and self.cfg["pause"] and a["level"] >= 12 and v and (v["veredicto"], v["confianza"]) == ("peligroso", "alta"):
+            elif x["tipo"] == "pausar" and was["proc_id"] and self.cfg["pause"] and was["level"] >= 12 and v and (v["veredicto"], v["confianza"]) == ("peligroso", "alta"):
                 now = time.time()
                 while self.recent and now - self.recent[0] > BRAKE_SECONDS:
                     self.recent.popleft()
@@ -451,7 +452,7 @@ class Analyst:
                     continue
                 self.recent.append(now)
                 try:
-                    done = self.soc.responder.act("pausar", "procs", a["proc_id"], "auto", a["rule"], a["id"])
+                    done = self.soc.responder.act("pausar", "procs", was["proc_id"], "auto", a["rule"], a["id"])
                     x["detalle"] = done["detail"]
                     if not done["ok"]:
                         continue
