@@ -1461,13 +1461,37 @@ class AnalystTest(Base):
     def test_la_ia_no_puede_proponer_algo_peligroso(self):
         self.policy()
         for bad in (("respuesta_automatica", "", "real"), ("permitir_programa", "*", ""), ("permitir_programa", "*.exe", ""), ("permitir_programa", "/home/*", ""), ("permitir_programa", "[!x]*", ""), ("permitir_programa", "C:\\*", ""),
+                    *(("permitir_programa", p, "") for p in ("*exe", "/home*", "/usr*", "*users*", "/a/b/c*", "/mnt/c/Users/*", "/mnt/c/Users/ana/*", "C:/Users/ana/AppData/*", "/home/ana/x/../*", "/home/ana/*/x/*", "python*")),
+                    ("permitir_ip", "*.com", ""), ("permitir_ip", "*.github.io", ""), ("permitir_ip", "example.com", ""),
                     ("permitir_ip", "0.0.0.0/0", ""), ("permitir_ip", "10.0.0.0/8", ""), ("permitir_ip", "::/0", ""), ("permitir_puerto", "1-65535", "todas"), ("nivel_regla", "NIX-001", "0"), ("nivel_regla", "NO-EXISTE", "5"),
                     ("nivel_regla", "POL-001", "1"), ("avisos", "", "3"), ("dias_guardados", "", "0"), ("dias_guardados", "", "-1"), ("borrar_todo", "", ""), ("permitir_programa", "a\u202eexe.txt", ""), ("encender_regla", "NIX-001", ""), ("avisos", "", "12")):
             with self.subTest(bad), self.assertRaises(ValueError):
                 advice.resolve(self.soc, *bad)
         self.assertEqual(self.chat(("permitir_programa", "*", ""), ("respuesta_automatica", "", "real"))[0]["ajustes"], [])
-        for good in (("permitir_programa", "/home/ana/proyecto/*", ""), ("permitir_programa", "python3", ""), ("permitir_ip", "192.0.2.0/24", ""), ("respuesta_automatica", "", "apagado")):
+        for good in (("permitir_programa", "/home/ana/proyecto/*", ""), ("permitir_programa", "C:\\Users\\ana\\proyecto\\*", ""), ("permitir_programa", "python3", ""), ("permitir_ip", "192.0.2.0/24", ""), ("respuesta_automatica", "", "apagado")):
             self.assertTrue(advice.resolve(self.soc, *good)[1], good)  # se puede, con advertencia
+
+    def test_los_nombres_siguen_ocultos_en_la_conversacion(self):
+        self.policy()
+        aid = self.alert(CommandLine="/home/marta-gil/app/x.sh")
+        said = json.dumps({**json.loads(self.reply()), "resumen": "Lo abrió persona-1.", "ajustes": []})
+        with unittest.mock.patch("soc_l1.analyst.call", return_value=(said, 1, 1)):
+            self.assertEqual(self.ia.ask("pregunta", "¿quién fue?")["resumen"], "Lo abrió marta-gil.")
+        with self.store.lock, self.store.db:  # ya no está la ruta que permitía reconocer el nombre
+            self.store.db.execute("UPDATE alerts SET evidence='{}', note='Claude: lo abrió marta-gil' WHERE id=?", (aid,))
+        text = self.chat(question="¿y marta-gil es de confianza?")[1]
+        self.assertIn("Lo abrió persona-", text)
+        self.assertNotIn("marta-gil", text)
+
+    def test_en_el_informe_lo_cerrado_no_tapa_lo_abierto(self):
+        done = [self.alert(who=f"viejo{i}") for i in range(35)]
+        for i in done:
+            self.store.triage(i, "cerrada", "")
+        new = [self.alert("NIX-034", f"nuevo{i}") for i in range(40)]
+        text, sent = self.ia.prepare("informe")
+        self.assertEqual((len(sent), len(set(sent) & set(new))), (30, 20))
+        self.assertIn("40 abiertas de 40", text)
+        self.assertIn("0 abiertas de 35", text)
 
     def test_informe(self):
         evil = "<img src=x onerror=alert(1)>|[x](javascript:1)"

@@ -31,22 +31,27 @@ THING = {"puerto": "el puerto", "ip": "la dirección", "programa": "el programa"
 FROM = {7: "lo sospechoso y lo más grave (desde nivel 7)", 12: "las amenazas y lo crítico (desde nivel 12)", 15: "solo lo crítico (nivel 15)"}
 
 
+SHARED = {"appdata", "local", "roaming", "locallow", "temp", "tmp", "downloads", "descargas", "desktop", "escritorio", "documents", "documentos"}
+
+
 def _too_wide(kind, value):
+    """Un permiso propuesto por la IA tiene que nombrar algo puntual. A mano, en Configuración, se puede poner cualquiera."""
     if kind == "puerto":
         low, _, high = value.partition("-")
         return int(high or low) - int(low) > 100
     if kind == "ip":
         try:
             net = ipaddress.ip_network(value)
-        except ValueError:
-            return False
+        except ValueError:  # un dominio puede abarcar miles de sitios
+            return True
         return net.prefixlen < (16 if net.version == 4 else 48)
     if not re.search(r"[*?\[]", value):
         return False
-    letters = lambda s: len(re.findall(r"[^\W_]", s))
-    folders = [p for p in re.split(r"[\\/]+", value)[:-1] if letters(p) > 1 and not re.search(r"[*?]", p)]
-    name = re.split(r"[\\/]+", value)[-1].rsplit(".", 1)[0]
-    return "[" in value or letters(name) < 3 and len(folders) < 3
+    # Con comodín, solo «todo lo de esta carpeta», y que sea una carpeta propia y profunda
+    path = value.replace("\\", "/").lower()
+    m = re.fullmatch(r"(?:[a-z]:|/mnt/[a-z](?=/))?((?:/[^/*?\[\]]+){3,})/\*", path)
+    folders = m[1].strip("/").split("/") if m else []
+    return not folders or folders[-1] in SHARED or bool({".", ".."} & set(folders)) or folders[0] == "mnt"
 
 
 def _number(v):

@@ -18,12 +18,25 @@ def facts(soc, days):
     """Lo que pasó en el período, contado de la base."""
     now, q = time.time(), soc.store.query
     since = now - days * 86400
-    rows = q("SELECT id,title,level,sev,status,count,last FROM alerts WHERE last>=? ORDER BY level DESC, last DESC", since)
+    rows = q("SELECT id,title,level,sev,status,count,last,rule FROM alerts WHERE last>=? ORDER BY level DESC, last DESC", since)
     count = lambda field, names: {k: sum(r[field] == k for r in rows) for k in names}
     traffic = {r["dir"]: r["n"] for r in q("SELECT dir, COUNT(*) n FROM flows WHERE start>=? GROUP BY dir", since)}
     return {"dias": days, "desde": since, "hasta": now, "total": len(rows), "gravedad": count("sev", SEV), "estado": count("status", STATUS), "entran": traffic.get("in", 0), "salen": traffic.get("out", 0),
             "respuestas": q("SELECT COUNT(*) n FROM actions WHERE ts>=? AND ok=1 AND mode!='prueba'", since)[0]["n"], "guardado": soc.cfg["retention_days"],
             "fuentes": [{"nombre": s["name"], "activa": bool(s["ok"])} for s in (c.status for c in list(soc.collectors))], "alertas": rows[:50]}
+
+
+def digest(soc, since):
+    """(las que conviene que la IA lea enteras, un renglón por regla con todas). Las cerradas no pueden tapar a las que faltan atender."""
+    rows = soc.store.query("SELECT id,rule,level,status FROM alerts WHERE last>=? ORDER BY level DESC, last DESC", since)
+    opened, closed = [[r for r in rows if (r["status"] in ("cerrada", "falso_positivo")) == done] for done in (False, True)]
+    first = opened[:max(20, 30 - len(closed))] + closed[:max(10, 30 - len(opened))]
+    names, rules = {r.key: r.info()["title"] for r in soc.detector.rules.rules}, {}
+    for r in rows:
+        one = rules.setdefault(r["rule"], {"abiertas": 0, "total": 0, "nivel": r["level"]})
+        one["total"] += 1
+        one["abiertas"] += r["status"] not in ("cerrada", "falso_positivo")
+    return [r["id"] for r in first][:30], [f"{k} «{names.get(k, '')}», nivel {v['nivel']}: {v['abiertas']} abiertas de {v['total']}" for k, v in rules.items()]
 
 
 def _day(t):
@@ -38,7 +51,7 @@ def _parts(run):
             (d["entran"], "conexiones entrantes"), (d["salen"], "conexiones salientes"), (d["respuestas"], "respuestas aplicadas")]
     notes = [f"Las cifras y la tabla las calculó TollWatch. El resto lo escribió una IA ({run['model']}) y puede tener errores."]
     if d["total"] > sent:
-        notes.append(f"La IA leyó {sent} de las {d['total']} alertas, empezando por las más graves.")
+        notes.append(f"La IA leyó el detalle de {sent} de las {d['total']} alertas, primero las abiertas más graves, y de las demás un resumen por regla.")
     if d["guardado"] < d["dias"]:
         notes.append(f"Los registros se guardan {d['guardado']} días: las conexiones de antes no están contadas.")
     off = [s["nombre"] for s in d["fuentes"] if not s["activa"]]

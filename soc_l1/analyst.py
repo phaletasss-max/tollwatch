@@ -70,7 +70,8 @@ Ahora escribís un informe de seguridad del período para guardar o compartir. P
 - hallazgos: lo importante, de más a menos grave, juntando las alertas que cuentan lo mismo. En «alertas» van sus números.
 - recomendaciones: pasos concretos, primero lo más urgente.
 - limites: qué no se puede saber con estos datos.
-No inventes cifras, fechas ni nombres. Las cifras del período están en «periodo»."""
+No inventes cifras, fechas ni nombres. Las cifras del período están en «periodo», con todas las alertas contadas por regla.
+En «alertas» solo está el detalle de algunas: si quedan otras abiertas, decí de qué reglas son y por dónde empezar."""
 
 TASKS = {"informe": "Escribí el informe de seguridad de este período.",
          "revisar": "Revisá estas alertas abiertas. Decí qué es urgente, qué parece normal y qué conviene hacer.",
@@ -382,6 +383,10 @@ class Analyst:
         """El texto exacto que se enviaría, y las alertas que incluye, como estaban en ese momento."""
         return self._prepare(kind, question, ids, days)[:2]
 
+    def _names(self):
+        """Nombres que ya se ocultaron. Vuelven a aparecer en respuestas y notas guardadas, a veces sin la ruta que permitía reconocerlos."""
+        return json.loads(self.store.setting("ia_names") or "[]")
+
     def _secrets(self):
         return [k for k in map(self.key, PROVIDERS) if len(k) >= 16]
 
@@ -394,7 +399,8 @@ class Analyst:
         if kind not in (*TASKS, "pregunta") or kind == "pregunta" and not question:
             raise ValueError("consulta inválida")
         facts = report.facts(self.soc, days) if kind == "informe" else None
-        rows = self._alerts([a["id"] for a in facts["alertas"]] if facts else ids if kind in ("alerta", "auto") else None)
+        read, rules = report.digest(self.soc, facts["desde"]) if facts else ([], [])
+        rows = self._alerts(read if facts else ids if kind in ("alerta", "auto") else None)
         if kind in ("alerta", "auto") and not rows:
             raise ValueError("esa alerta no existe")
         status = [c.status for c in list(self.soc.collectors)]
@@ -405,7 +411,7 @@ class Analyst:
         if kind == "pregunta":
             data["configuracion"] = advice.snapshot(self.soc)
         if facts:
-            data["periodo"] = {k: v for k, v in facts.items() if k not in ("alertas", "desde", "hasta")}
+            data["periodo"] = {**{k: v for k, v in facts.items() if k not in ("alertas", "desde", "hasta")}, "alertas_por_regla": rules}
         size = len(json.dumps(data, ensure_ascii=False))
         for a in rows:
             one = describe(a)
@@ -423,7 +429,7 @@ class Analyst:
             blob = []
             _map(data, lambda s: blob.append(s) or s)
             seen = [a["evidencia"] for a in data["alertas"]]
-            mask = Mask([*blob, ask], [str(e.get("LocalIp")) for e in seen], [str(e["Owner"]) for e in seen if e.get("Owner")])
+            mask = Mask([*blob, ask], [str(e.get("LocalIp")) for e in seen], [str(e["Owner"]) for e in seen if e.get("Owner")] + self._names())
             data, ask = _map(data, mask), mask(ask)
             facts = facts and {**facts, "alertas": [{**a, "title": mask(a["title"])} for a in facts["alertas"]]}  # el informe se comparte
         # «</datos>» dentro de un comando no puede cerrar el bloque
@@ -446,6 +452,8 @@ class Analyst:
             if self._today()["n"] >= cfg["daily"]:
                 raise Problem(f"Se llegó al tope de {cfg['daily']} consultas de hoy. Se cambia en Conexión.")
             text, sent, mask, facts = self._prepare(kind, question, ids, days)
+            if mask and set(mask.people) - set(self._names()):
+                self.store.set_setting("ia_names", json.dumps(list(dict.fromkeys([*mask.people, *self._names()]))[:300]))
             system, schema = ORDERS.get(kind, (SYSTEM, SCHEMA))
             model = self.model(provider)
             tin = tout = 0

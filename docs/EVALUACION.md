@@ -5,8 +5,7 @@ corresponde usarlo: no centraliza equipos, no tiene usuarios ni roles y no guard
 
 La hizo la misma IA que ayudó a programarlo, con criterios y pesos propios. No es una auditoría independiente ni una nota estándar.
 
-El 30/12 se sumaron el analista con IA, el cierre de alertas en grupo y mejoras de accesibilidad. **La nota no sube:** la IA se probó con respuestas simuladas,
-no con una clave real, y lo que falta para el 100 depende de usarlo y de que lo prueben otras personas.
+El 30/12 se sumaron el analista con IA, el cierre de alertas en grupo y mejoras de accesibilidad. **La nota no sube:** Claude ya contestó con una clave real, pero GPT y Gemini solo se probaron con respuestas simuladas, y lo que falta para el 100 depende de usarlo y de que lo prueben otras personas.
 
 | Qué se mira | Antes | Ahora | Por qué |
 |---|---|---|---|
@@ -16,7 +15,7 @@ no con una clave real, y lo que falta para el 100 depende de usarlo y de que lo 
 | Avisar y responder | 7 | 9 de 10 | Avisa con la página cerrada. Probado en Windows; en Linux, macOS y Android falta verlo en un equipo real |
 | Fácil para empezar | 8 | 9 de 10 | Hay un modo para aprender con ocho lecciones. Las siete vistas pasan sin fallas la revisión automática de accesibilidad de axe-core, que no cubre todo: falta probarlo con un lector de pantalla. Todavía no lo probó nadie que empiece de cero |
 | Seguridad propia | 8 | 9 de 10 | El panel local puede pedir clave (`--clave`). Falta que lo revise alguien de afuera |
-| Pruebas y madurez | 3 | 3 de 5 | 104 pruebas automáticas, pero una semana de desarrollo y una sola persona usándolo |
+| Pruebas y madurez | 3 | 3 de 5 | 106 pruebas automáticas, pero una semana de desarrollo y una sola persona usándolo |
 
 ## Cómo se midió la detección
 

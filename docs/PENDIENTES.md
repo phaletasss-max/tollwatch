@@ -47,7 +47,7 @@
 
 ## Falta probar
 
-- [ ] El analista con una clave real de cada servicio: hasta ahora, respuestas simuladas con el formato que documentan.
+- [ ] El analista con una clave real de GPT y de Gemini: hasta ahora, respuestas simuladas con el formato que documentan. Con Claude ya funcionó (30/12/2026).
 - [ ] El panel con un lector de pantalla (NVDA u Orca) y manejado solo con el teclado.
 - [ ] El dorado en Windows con un programa abierto de verdad como administrador: esta cuenta no puede hacerlo. Está probado con datos simulados.
 - [ ] `HTTPS-desactivar.cmd` real, sobre la activación que ya se hizo.
