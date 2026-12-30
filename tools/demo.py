@@ -1,4 +1,5 @@
 """SOC de demostración: datos inventados, sin recolectores ni proxy."""
+import json
 import math
 import os
 import random
@@ -10,7 +11,7 @@ from pathlib import Path
 
 os.environ["SOC_DATA"] = tempfile.mkdtemp(prefix="soc-demo-")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from soc_l1 import server
+from soc_l1 import analyst, server
 from soc_l1.collectors.base import NO_PROC
 from soc_l1.collectors.logs import log_event
 
@@ -33,7 +34,7 @@ def discover(self):
     self.iocs.add("203.0.113.66", "demo")
     d, base = self.detector, {"src": "Windows", "proto": "tcp", "dir": "out", "laddr": "192.0.2.5", "lport": 50000, "raddr": "198.51.100.8", "rport": 443,
         "scope": "publica", "host": "", "ptr": "", "pid": 10, "proc": "chrome.exe", "path": r"C:\App\a.exe", "cmd": "", "parent": "explorer.exe (4)", "signer": "Acme", "owner": "usuario", "state": "CERRADA"}
-    P = [("chrome.exe", "a.example.net", 30), ("chrome.exe", "x.example.org", 8), ("Teams.exe", "b.example.com", 12), ("code.exe", "c.example.dev", 6), ("node.exe", "e.example.io", 5), ("raro.exe", "f.vps-x.net", 2)]
+    P = [("chrome.exe", "a.example.net", 30), ("chrome.exe", "x.example.org", 8), ("Teams.exe", "b.example.com", 12), ("code.exe", "c.example.dev", 6), ("node.exe", "e.example.io", 5), ("raro.exe", "f.example.net", 2)]
     # Programas inventados con lo que los distingue: con qué corren, qué IA los abrió y si son de administrador
     who = lambda name, **more: self.store.add_proc({**NO_PROC, "src": "Windows", "pid": 99999900, "ppid": 4, "ts": now, "name": name, "owner": "usuario", "tokens": "[]", **more})
     L = [("python.exe", "paquetes.example", who("python.exe", ai="claude")), ("java.exe", "repo.example", who("java.exe")), ("powershell.exe", "descargas.example", who("powershell.exe", admin=1)),
@@ -120,6 +121,25 @@ def discover(self):
     threading.Thread(target=traffic, daemon=True).start()
 
 
+def fake_ai(provider, key, model, system, text):
+    """Respuesta de ejemplo: la demostración no envía nada."""
+    alerts = json.loads(text[text.index("{"):text.rindex("</datos>")])["alertas"]
+    by = {a["regla"]: a["id"] for a in reversed(alerts)}
+    out, acts = [], []
+    for rule, verdict, why, act, reason in (
+            ("IOC-001", "peligroso", "raro.exe, sin firma y en Descargas, habla con una dirección que está en una lista de amenazas.", "pausar", "Frena la conexión mientras averiguás de dónde salió. Se puede reanudar."),
+            ("PROC-004", "peligroso", "Word abrió PowerShell oculto. Un documento normal no hace eso.", "escalar", "Conviene que lo vea alguien con más experiencia."),
+            ("AUTH-002", "sospechoso", "Alguien probó doce usuarios seguidos por SSH. No hay señales de que haya entrado.", "nota", "Bloquear esa dirección en el router y no aceptar contraseñas por SSH.")):
+        if rule in by:
+            out.append({"id": by[rule], "veredicto": verdict, "confianza": "alta", "explicacion": why})
+            acts.append({"alerta": by[rule], "tipo": act, "motivo": reason})
+    time.sleep(1)
+    said = "Hay algo urgente: raro.exe se conecta con un equipo peligroso y se instaló para arrancar solo. Empezá por pausarlo.\n\nDespués mirá qué documento de Word abrió PowerShell. Los intentos por SSH no parecen haber entrado."
+    return json.dumps({"resumen": said, "alertas": out, "acciones": acts}), 4210, 380
+
+
+analyst.call = fake_ai
+analyst.Analyst.key = lambda self, provider: "demostración" if provider == "anthropic" else ""
 server.Soc._discover = discover
 sys.argv = ["soc", "--sin-proxy", "--sin-avisos"]
 sys.exit(server.main())

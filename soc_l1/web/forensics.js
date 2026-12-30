@@ -102,6 +102,9 @@ function responseBox(kind, id) {
   return node;
 }
 
+/** Lleva la alerta al analista. No envía nada: eso se confirma allá. */
+const askAnalyst = id => id ? el('p', {}, el('a', { class: 'btn', href: '/ia#alerta=' + id }, 'Preguntarle a la IA')) : null;
+
 /** Permitir o vigilar algo sin salir de la ficha. */
 async function addToPolicy(entry) {
   const r = await fetch('/api/policy/add', { method: 'POST', headers: { 'X-SOC': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(entry) }).catch(() => null);

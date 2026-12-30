@@ -8,7 +8,7 @@
 </head>
 <body>
 <header>
-  <strong class="brand">TollWatch <span>panel</span></strong>
+  <h1 class="brand">TollWatch <span>panel</span></h1>
   <nav id="tabs">
     <button data-tab="panel">Panel</button>
     <button data-tab="alerts">Alertas <b id="n-alerts"></b></button>
@@ -20,7 +20,7 @@
   </nav>
   <div id="sources"></div>
 </header>
-<div class="toolbar">
+<div class="toolbar" role="region" aria-label="Filtros y opciones">
   <div id="ranges" class="seg" role="group" aria-label="Período"></div>
   <input id="filter" type="search" spellcheck="false" aria-label="Filtro">
   <div id="chips"></div>
@@ -28,15 +28,18 @@
   <button id="pause" aria-pressed="false">Pausar</button>
   <button id="theme">Tema claro</button>
   <a class="btn" href="/carretera">Ver carretera</a>
+  <a class="btn" href="/ia">Analista IA</a>
   <a class="btn" href="/config">Configurar</a>
   <a class="btn" href="/api/export">Exportar JSON</a>
   <button id="logout" hidden>Salir</button>
 </div>
+<main class="whole">
 <div id="panel" hidden></div>
 <div id="summary" hidden></div>
-<main>
-  <div id="list" tabindex="0"><table><thead></thead><tbody></tbody></table><p id="empty" hidden></p></div>
-  <aside id="detail" hidden></aside>
+<div class="split">
+  <div id="list" tabindex="0" role="region" aria-label="Lista"><table><thead></thead><tbody></tbody></table><p id="empty" hidden></p></div>
+  <section id="detail" aria-label="Detalle" hidden></section>
+</div>
 </main>
 <div id="tip" role="status" hidden></div>
 <script src="/session.js"></script>

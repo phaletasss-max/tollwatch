@@ -194,6 +194,13 @@ class Store:
                             (self._next(), status, note, tier, acked, closed, aid))
             return dict(self.db.execute("SELECT * FROM alerts WHERE id=?", (aid,)).fetchone())
 
+    def close_alike(self, rule, note):
+        """Cierra las demás abiertas de una regla. Si algo vuelve a pasar, su alerta se reabre."""
+        rows = self.query("SELECT id, note FROM alerts WHERE rule=? AND status IN ('nueva','en_curso','escalada')", rule)
+        for r in rows:
+            self.triage(r["id"], "cerrada", r["note"] or note)
+        return len(rows)
+
     def setting(self, k):
         with self.lock:
             row = self.db.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone()

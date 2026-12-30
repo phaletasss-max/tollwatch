@@ -1,9 +1,12 @@
-# Evaluación del 29/12/2026: 80 de 100
+# Evaluación del 30/12/2026: 80 de 100
 
 Mide si TollWatch cumple lo que promete: ser un SOC de nivel 1 para **una sola computadora y sin administrador**. Como SOC de una empresa no
 corresponde usarlo: no centraliza equipos, no tiene usuarios ni roles y no guarda los registros a largo plazo.
 
 La hizo la misma IA que ayudó a programarlo, con criterios y pesos propios. No es una auditoría independiente ni una nota estándar.
+
+El 30/12 se sumaron el analista con IA, el cierre de alertas en grupo y mejoras de accesibilidad. **La nota no sube:** la IA se probó con respuestas simuladas,
+no con una clave real, y lo que falta para el 100 depende de usarlo y de que lo prueben otras personas.
 
 | Qué se mira | Antes | Ahora | Por qué |
 |---|---|---|---|
@@ -11,9 +14,9 @@ La hizo la misma IA que ayudó a programarlo, con criterios y pesos propios. No 
 | Detección | 17 | 17 de 25 | El 17 de antes era generoso: salía de un simulacro propio. Medido con ataques de terceros reconocía 20 % en Windows y 16 % en Linux; ahora, 43 % y 36 % |
 | Ruido | 7 | 11 de 15 | Las 38 reglas nuevas dieron 3 alertas sobre 29.741 procesos de uso real. Ya no se marca a sí mismo. Las órdenes codificadas de un asistente de programación siguen avisando, juntas en una sola alerta. Falta verlo varias semanas |
 | Avisar y responder | 7 | 9 de 10 | Avisa con la página cerrada. Probado en Windows; en Linux, macOS y Android falta verlo en un equipo real |
-| Fácil para empezar | 8 | 9 de 10 | Hay un modo para aprender con ocho lecciones. Todavía no lo probó nadie que empiece de cero |
+| Fácil para empezar | 8 | 9 de 10 | Hay un modo para aprender con ocho lecciones. Las siete vistas pasan sin fallas la revisión automática de accesibilidad de axe-core, que no cubre todo: falta probarlo con un lector de pantalla. Todavía no lo probó nadie que empiece de cero |
 | Seguridad propia | 8 | 9 de 10 | El panel local puede pedir clave (`--clave`). Falta que lo revise alguien de afuera |
-| Pruebas y madurez | 3 | 3 de 5 | 91 pruebas automáticas, pero una semana de desarrollo y una sola persona usándolo |
+| Pruebas y madurez | 3 | 3 de 5 | 99 pruebas automáticas, pero una semana de desarrollo y una sola persona usándolo |
 
 ## Cómo se midió la detección
 
@@ -34,8 +37,9 @@ aparecen muchas en pocos minutos. Tres archivos quedaron sin medir porque el ant
 
 Nada de esto se arregla solo con más código:
 
-1. **Probarlo en equipos reales** con macOS, BSD y Android.
-2. **Ejecutar ataques de verdad en una máquina virtual**, no solo leerlos.
-3. **Usarlo un mes** y contar cuántas alertas sirvieron.
-4. **Que lo use alguien que empiece de cero**, y ver dónde se traba.
-5. **Que lo revise otra persona** que sepa de seguridad.
+1. **Usar la IA con una clave real** y comparar su opinión con la de una persona.
+2. **Probarlo en equipos reales** con macOS, BSD y Android.
+3. **Ejecutar ataques de verdad en una máquina virtual**, no solo leerlos.
+4. **Usarlo un mes** y contar cuántas alertas sirvieron.
+5. **Que lo use alguien que empiece de cero**, y ver dónde se traba.
+6. **Que lo revise otra persona** que sepa de seguridad.

@@ -152,6 +152,7 @@ function renderSide() {
     m.sample && el('p', {}, 'Esto es un ejemplo. No quedó en el registro.'),
     a && m.kind !== 'camion' && el('p', {}, a.title), a && el('p', {}, a.detail), a?.status === 'falso_positivo' && el('p', { class: 'dim' }, 'Lo marcaste como falso positivo.'),
     el('dl', {}, ...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
+    m.sample || !a ? null : askAnalyst(a.id),
     m.sample ? null : responseBox(...rowOf(m)), file,
     a && el('h3', {}, 'Qué revisar'), a && el('ol', {}, ...JSON.parse(a.playbook).map(s => el('li', {}, s))),
     a && el('p', {}, el('a', { class: 'btn', href: `${panelBase}/#alerta=${a.id}` }, 'Decidir en el panel'))].filter(Boolean));

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TollWatch: analista IA</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/ia.css">
+</head>
+<body class="ia">
+<header>
+  <strong class="brand">TollWatch <span>analista IA</span></strong>
+  <span id="saved" role="status"></span>
+  <a class="btn" href="/carretera">Carretera</a>
+  <a class="btn" id="to-panel" href="/">Panel completo</a>
+</header>
+<main>
+  <h1>Analista IA</h1>
+  <p class="dim">Claude, GPT o Gemini leen tus alertas, te las explican y proponen qué hacer. Usa tu propia clave de API, y cada consulta la cobra ese servicio.</p>
+  <details id="setup"><summary>Conexión</summary><div id="connection"></div></details>
+  <section id="ask" aria-label="Consultar" hidden>
+    <form id="form">
+      <label for="question">Preguntá algo, o pedile que revise todo</label>
+      <textarea id="question" rows="2" maxlength="2000" placeholder="¿Hay algo urgente? ¿Por qué python abrió un puerto?"></textarea>
+      <div class="row">
+        <button class="main" id="send">Preguntar</button>
+        <button type="button" id="review">Revisar las abiertas</button>
+        <button type="button" id="preview">Ver qué se envía</button>
+      </div>
+    </form>
+    <p id="about" class="dim"></p>
+    <p id="msg" role="status"></p>
+    <pre id="sent" tabindex="0" aria-label="Texto que se enviaría" hidden></pre>
+  </section>
+  <section id="runs" aria-label="Respuestas"></section>
+</main>
+<script src="/session.js"></script>
+<script src="/forensics.js"></script>
+<script src="/ia.js"></script>
+</body>
+</html>

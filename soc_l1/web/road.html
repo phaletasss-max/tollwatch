@@ -9,16 +9,18 @@
 </head>
 <body class="road">
 <header>
-  <strong class="brand">TollWatch <span>carretera</span></strong>
+  <h1 class="brand">TollWatch <span>carretera</span></h1>
   <div id="sources"></div>
   <button id="mode">Ver red neuronal</button>
   <button id="pause" aria-pressed="false">Pausar</button>
   <button id="sky" title="Hora real, siempre de día o siempre de noche">Cielo: hora real</button>
   <button id="theme">Tema claro</button>
+  <a class="btn" href="/ia">Analista IA</a>
   <a class="btn" href="/aprender">Aprender</a>
   <a class="btn" href="/config">Configurar</a>
   <a class="btn" id="to-panel" href="/">Panel completo</a>
 </header>
+<main class="whole">
 <div id="stage">
   <canvas id="road" role="img" aria-label="Carretera animada: cada vehículo es un movimiento de red o del equipo. El registro de abajo tiene la misma información en texto."></canvas>
   <div id="banner" role="alert" hidden></div>
@@ -30,8 +32,9 @@
     <table><thead><tr><th>Hora</th><th>Resultado</th><th>Qué era</th><th>Sentido</th><th>Con quién</th><th class="num">Veces</th></tr></thead><tbody></tbody></table>
     <p id="empty">Todavía no pasó nada con este filtro.</p>
   </section>
-  <aside id="side"></aside>
+  <section id="side" aria-label="Detalle"></section>
 </div>
+</main>
 <script src="/session.js"></script>
 <script src="/forensics.js"></script>
 <script src="/logos.js"></script>

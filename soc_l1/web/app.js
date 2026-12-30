@@ -160,7 +160,7 @@ function renderHeader() {
   $('n-ports').textContent = data.ports.filter(p => p.scope === 'red').length || '';
   $('n-rules').textContent = data.rules.filter(r => r.enabled && r.level).length || '';
   document.title = (open.length ? `(${open.length}) ` : '') + 'TollWatch';
-  for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  for (const b of document.querySelectorAll('nav button')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
 }
 function renderSources(offline) {
   if (offline) return $('sources').replaceChildren(el('i', { class: 'bad' }, 'Sin conexión con el SOC'));
@@ -173,7 +173,7 @@ function renderBar() {
   const v = VIEWS[tab], panel = tab === 'panel';
   $('panel').hidden = !panel;
   renderSummary();
-  document.querySelector('main').hidden = panel;
+  document.querySelector('.split').hidden = panel;
   $('ranges').hidden = !panel;
   $('filter').hidden = $('chips').hidden = panel;
   if (panel) return $('ranges').replaceChildren(...Object.entries(RANGES).map(([k, name]) => el('button', {
@@ -215,10 +215,10 @@ function ticket(a, ev) {
   el('a', { href: url, download: `ticket-soc-${a.id}.md` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-async function triage(a, st, note, tier) {
+async function triage(a, st, note, tier, alike) {
   const r = await fetch('/api/alert', {
     method: 'POST', headers: { 'X-SOC': '1', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: a.id, status: st, note, tier }),
+    body: JSON.stringify({ id: a.id, status: st, note, tier, alike }),
   }).catch(() => ({ ok: false }));
   if (!r.ok) return alert('No se pudo guardar el cambio. ¿El SOC sigue corriendo?');
   data.alerts.set(a.id, await r.json());
@@ -238,15 +238,20 @@ function alertDetail(r) {
     title: +t > r.tier ? `Escalar a ${code}` : +t < r.tier ? `Devolver a ${code}` : 'Nivel actual',
     onclick: () => { if (+t !== r.tier) triage(r, +t > 1 ? 'escalada' : 'en_curso', note.value, +t); },
   }, el('b', {}, code), name)));
+  const alike = [...data.alerts.values()].filter(a => a.rule === r.rule && a.id !== r.id && isOpen(a)).length;
+  const closeAll = !alike ? null : el('p', { class: 'row' }, el('button', { onclick: e => e.target.parentNode.replaceChildren(
+    `Se cierran esta y ${alike === 1 ? 'otra' : `otras ${alike}`}. Si vuelve a pasar, avisa de nuevo.`, el('button', { onclick: () => triage(r, 'cerrada', note.value, undefined, true) }, 'Sí, cerrarlas'), el('button', { onclick: () => select(r.id) }, 'Cancelar')) },
+    `Cerrar también ${alike === 1 ? 'la otra' : `las otras ${alike}`} de esta regla`));
   const event = ev.flow || ev.http ? [] : [el('h3', {}, 'Evidencia: último evento'), dl(Object.entries(JSON.parse(r.evidence || '{}')).map(([k, v]) => [k, v, 'mono']))];
   return [el('h2', {}, r.title), el('p', {}, r.detail), r.description ? el('p', { class: 'dim' }, r.description) : null, levelScale(r.level),
     dl([['Severidad', badge(r.sev)], ['Nivel', `${r.level} de 15`], ['Estado', STATUS[r.status]], ['Plazo', slaCell(r)], ['Regla', el('button', { class: 'mini', onclick: () => { selected.rules = r.rule; goTo('rules', ''); } }, r.rule)], ['Equipo', r.src], ['MITRE', r.mitre],
       ['Primera vez', time(r.first)], ['Última vez', time(r.last)], ['Repeticiones', r.count]]),
+    askAnalyst(r.id),
     responseBox('alerts', r.id),
     el('h3', {}, 'Qué revisar'), el('ol', {}, ...JSON.parse(r.playbook).map(s => el('li', {}, s))),
     el('h3', {}, 'Escalamiento'), stepper,
     el('h3', {}, 'Decisión'), note,
-    el('div', { class: 'row' }, ...decisions, el('button', { onclick: () => ticket({ ...r, note: note.value }, ev) }, 'Exportar ticket')),
+    el('div', { class: 'row' }, ...decisions, el('button', { onclick: () => ticket({ ...r, note: note.value }, ev) }, 'Exportar ticket')), closeAll,
     ...(ev.file ? forensicNodes(ev.file) : []),
     ...flowEvidence(ev.flow), ...httpEvidence(ev.http), ...event,
     ...(ev.history ? [el('h3', {}, 'Historial'), el('ul', { class: 'history' }, ...ev.history.map(h => el('li', {}, el('time', {}, time(h.ts)), h.action)))] : [])];

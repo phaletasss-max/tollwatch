@@ -1,0 +1,23 @@
+name: Falsa alarma o ataque no detectado / Detection issue
+description: Una regla avisa de más, o algo peligroso pasó sin aviso
+labels: [deteccion]
+body:
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Qué pasó
+      options: [Avisó de algo normal, No avisó de algo peligroso]
+    validations:
+      required: true
+  - type: input
+    id: regla
+    attributes:
+      label: Regla
+      placeholder: PROC-001
+  - type: textarea
+    id: comando
+    attributes:
+      label: Qué lo causó
+      description: El comando o el comportamiento, con los datos privados cambiados.
+    validations:
+      required: true

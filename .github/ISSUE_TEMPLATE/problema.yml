@@ -1,0 +1,24 @@
+name: Algo no funciona / Something is broken
+description: Un error, una pantalla que no abre o una fuente que no aparece
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**No pegues datos reales:** quitá usuarios, direcciones, claves y comandos privados. Si es una vulnerabilidad, usá Security > Report a vulnerability."
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué pasó y qué esperabas
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Cómo repetirlo
+  - type: input
+    id: sistema
+    attributes:
+      label: Sistema y versión de Python
+      placeholder: Windows 11 con WSL, Python 3.13
+    validations:
+      required: true

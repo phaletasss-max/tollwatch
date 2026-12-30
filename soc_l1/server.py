@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import __version__, forensics
 from .access import Access, Keyring, TlsServer, lan_ip
+from .analyst import Analyst, Problem, models
 from .collectors import files, logs, unix, windows
 from .collectors.base import Tracker
 from .detector import Detector
@@ -48,7 +49,8 @@ STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/config.js": ("config.js", "text/javascript"), "/config.css": ("config.css", "text/css"),
           "/neural.js": ("neural.js", "text/javascript"), "/logos.js": ("logos.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
           "/aprender": ("aprender.html", "text/html"), "/aprender.js": ("aprender.js", "text/javascript"), "/aprender.css": ("aprender.css", "text/css"),
-          "/claude.js": ("claude.js", "text/javascript"), "/session.js": ("session.js", "text/javascript")}
+          "/claude.js": ("claude.js", "text/javascript"), "/session.js": ("session.js", "text/javascript"),
+          "/ia": ("ia.html", "text/html"), "/ia.js": ("ia.js", "text/javascript"), "/ia.css": ("ia.css", "text/css")}
 PUBLIC = {"/login": ("login.html", "text/html"), "/login.js": ("login.js", "text/javascript"), "/style.css": STATIC["/style.css"]}
 SLA_MINUTES = {"critica": 15, "alta": 60, "media": 480, "baja": 1440}
 FEEDS = {"feodo": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
@@ -109,6 +111,7 @@ class Soc:
         self.proxy, self.last_http, self.stopped = None, 0, False
         self._discover()
         self.responder, self.notifier = Responder(self, DATA), Notifier(self, notify)
+        self.analyst = Analyst(self, DATA)
 
     def _apply_settings(self):
         p = self.detector.policy.data
@@ -286,7 +289,7 @@ def make_handler(soc, access=None, port=None, lock=None):
                 if keys.session(self.headers.get("Cookie")) and (page or keys.page_ok(self.headers.get("X-SOC-Page"))):
                     return True
                 self.close_connection = True
-                if self.command == "GET" and (self.path == "/" or lock and self.path in ("/carretera", "/config", "/aprender")):
+                if self.command == "GET" and (self.path == "/" or lock and self.path in ("/carretera", "/config", "/aprender", "/ia")):
                     self.send(303, b"", "text/plain", [("Location", "/login")])
                 else:
                     self.json(401, {"error": "hace falta iniciar sesión"})
@@ -325,6 +328,8 @@ def make_handler(soc, access=None, port=None, lock=None):
                     q = parse_qs(url.query)
                     d = forensics.build(soc, q["kind"][0], int(q["id"][0]))
                     self.json(200 if d else 404, d)
+                elif url.path == "/api/ia":  # gasta saldo y muestra datos: solo desde el propio equipo
+                    self.json(403, {"error": "el analista con IA solo se usa desde el propio equipo"}) if access else self.json(200, soc.analyst.view())
                 elif url.path in ("/api/respond", "/api/actions"):
                     q = parse_qs(url.query)
                     d = soc.responder.view() if url.path == "/api/actions" else soc.responder.info(q["kind"][0], int(q["id"][0]))
@@ -346,6 +351,33 @@ def make_handler(soc, access=None, port=None, lock=None):
                 self.json(404, {"error": "no existe"})
             except (BrokenPipeError, ConnectionResetError):
                 pass
+
+        def analyst(self, d):
+            if access:
+                return self.json(403, {"error": "el analista con IA solo se usa desde el propio equipo"})
+            ia, what = soc.analyst, self.path[8:]
+            try:
+                if what == "config":
+                    return self.json(200, ia.configure(d))
+                if what == "clave":
+                    return self.json(200, ia.set_key(d["provider"], d["key"]))
+                if what == "modelos":
+                    if not ia.key(d["provider"]):
+                        raise Problem("Falta la clave de API.")
+                    return self.json(200, {"models": models(d["provider"], ia.key(d["provider"]))})
+                if what in ("previa", "consulta"):
+                    q = d.get("kind", "revisar"), d.get("question", ""), d.get("ids")
+                    if q[0] == "auto":
+                        raise ValueError("consulta inválida")
+                    if what == "previa":
+                        text, ids = ia.prepare(*q)
+                        return self.json(200, {"text": text, "sent": len(ids)})
+                    return self.json(200, ia.ask(*q))
+            except Problem as e:
+                return self.json(502, {"error": str(e)})
+            except ValueError as e:
+                return self.json(400, {"error": str(e)})
+            self.json(404, {"error": "no existe"})
 
         def login(self):
             size = self.headers.get("Content-Length") or ""
@@ -386,9 +418,13 @@ def make_handler(soc, access=None, port=None, lock=None):
                 if self.path == "/api/alert":
                     d = json.loads(body)
                     row = soc.store.triage(int(d["id"]), d["status"], d.get("note", ""), d.get("tier"))
+                    if row and d.get("alike") and d["status"] == "cerrada":
+                        soc.store.close_alike(row["rule"], row["note"])
                     return self.json(200 if row else 404, row)
                 if self.path == "/api/notify/test":
                     return self.json(403, {"error": "la prueba solo se hace desde el propio equipo"}) if access else self.json(200, soc.notifier.test())
+                if self.path.startswith("/api/ia/"):
+                    return self.analyst(json.loads(body))
                 if self.path in ("/api/respond", "/api/restore"):
                     if access:
                         return self.json(403, {"error": "por seguridad, las respuestas solo se dan desde el propio equipo"})

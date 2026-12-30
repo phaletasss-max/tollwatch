@@ -24,7 +24,7 @@
 #side dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0; }
 #side dt { color: var(--dim); } #side dd { margin: 0; overflow-wrap: anywhere; }
 .logo { flex: none; vertical-align: -4px; margin-right: 5px; } .looks { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.gold { color: #d9a520; font-weight: 600; }
+.gold { color: var(--gold); font-weight: 600; }
 .guide { list-style: none; margin: 0; padding: 0; }
 .guide li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .guide small { grid-column: 1; color: var(--dim); font-size: 13px; } .guide button { grid-column: 2; grid-row: 1 / 3; }

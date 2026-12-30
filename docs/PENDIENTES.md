@@ -1,6 +1,13 @@
 # Pendientes
 
-**Quedamos acá: 29/12/2026.** Todo lo hecho hasta esta fecha está en `main`.
+**Quedamos acá: 30/12/2026.** Todo lo hecho hasta esta fecha está en `main`.
+
+## Hecho el 30/12/2026
+
+- **Analista IA:** Claude, GPT y Gemini, en `/ia`. Revisa, contesta y propone; en automático hace solo lo reversible. Las tres direcciones responden y rechazan una clave falsa como se espera.
+- Cerrar juntas las alertas abiertas de una misma regla.
+- Accesibilidad: revisada con axe-core en las siete vistas y los dos temas, sin fallas.
+- README corto, versión en inglés, `REFERENCIA.md`, `CHANGELOG.md` y plantillas para reportar problemas.
 
 ## Hecho el 29/12/2026
 
@@ -39,6 +46,8 @@
 
 ## Falta probar
 
+- [ ] El analista con una clave real de cada servicio: hasta ahora, respuestas simuladas con el formato que documentan.
+- [ ] El panel con un lector de pantalla (NVDA u Orca) y manejado solo con el teclado.
 - [ ] El dorado en Windows con un programa abierto de verdad como administrador: esta cuenta no puede hacerlo. Está probado con datos simulados.
 - [ ] `HTTPS-desactivar.cmd` real, sobre la activación que ya se hizo.
 - [ ] El panel desde un celular real. Con WSL hay que abrir antes el firewall de Hyper-V, que requiere administrador ([cómo](USO.md#desde-el-celular)).

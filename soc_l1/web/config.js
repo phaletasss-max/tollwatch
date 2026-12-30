@@ -180,7 +180,7 @@ async function loadActions() {
 
 function render() {
   if (!data) return;
-  for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  for (const b of document.querySelectorAll('#tabs button')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   const y = $('page').scrollTop, view = { niveles: levels, plazos: terms, respuesta: answers, avisos: notices }[tab] || (() => lists(tab));
   $('page').replaceChildren(...view().filter(Boolean));
   $('page').scrollTop = y;

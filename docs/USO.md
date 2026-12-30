@@ -11,6 +11,7 @@ Cómo usar TollWatch todos los días, aunque nunca hayas usado un SOC. Las captu
 - [Responder](#responder)
 - [El panel](#el-panel)
 - [Avisos](#avisos)
+- [Analista IA](#analista-ia)
 - [Atender una alerta](#atender-una-alerta)
 - [Qué hago si…](#qué-hago-si)
 - [Configurar](#configurar)
@@ -201,6 +202,38 @@ En **Configurar, Avisos** elegís desde qué nivel avisa, si suena, y podés env
 
 El programa tiene que estar en marcha: si cerrás su ventana, no vigila ni avisa. Para que no muestre avisos, abrilo con `--sin-avisos`.
 
+## Analista IA
+
+![Analista IA](analista.png)
+
+Una IA lee las alertas, te las explica y propone qué hacer. Está apagada hasta que la configures, y necesita una clave de API, que se paga aparte: una
+suscripción a ChatGPT, Claude o Gemini no la incluye.
+
+1. Abrí **Analista IA**, en la carretera o en el panel, y elegí Claude, GPT o Gemini.
+2. Creá la clave con el enlace que aparece, ponele un límite de gasto en ese servicio y pegala. Queda en un archivo que solo lee tu usuario.
+3. Elegí cuándo consulta:
+
+| Modo | Qué hace |
+|---|---|
+| Solo cuando le pregunto | Explica y propone. Cada acción se aplica con un clic tuyo |
+| Automático | Revisa sola las alertas nuevas desde el nivel que elijas. Por su cuenta deja notas, escala y cierra las de nivel menor a 7 |
+
+En automático, **pausar programas** se habilita aparte: solo en alertas de nivel 12 o más que considere peligrosas con confianza alta, y hasta 3 en 10 minutos.
+Terminar un programa, silenciar una alerta o cerrar una grave siempre queda propuesto, para que lo decidas vos.
+
+**Qué se envía.** Hasta 30 alertas abiertas, con los comandos y las líneas de script que las causaron. «Ver qué se envía» muestra el texto exacto. Tu usuario, el
+nombre del equipo, los correos y las direcciones de tu red se cambian por nombres genéricos, y las contraseñas y tokens reconocidos se ocultan siempre. No es
+perfecto: si trabajás con datos delicados, mirá la vista previa o no lo actives. Cada servicio trata lo que recibe según sus propios términos.
+
+**Se puede equivocar.** Un atacante puede escribir texto en un comando para confundirla. Por eso solo elige acciones de una lista corta y sobre las alertas que se
+le mandaron. No la uses como único control.
+
+- También acepta la clave en `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` o `GEMINI_API_KEY`.
+- El modelo se cambia en Conexión. Uno más chico cuesta menos y suele alcanzar para preguntas simples.
+- Hay un tope de 40 consultas por día, que se puede cambiar. Limita cantidad, no dinero.
+- Con Claude queda activado el modelo de reserva de Anthropic: si el elegido se niega por su filtro de seguridad, contesta otro. Puede cambiar el costo.
+- Desde otro dispositivo (`--red`) no se puede usar.
+
 ## Atender una alerta
 
 ![Alertas](alertas.png)
@@ -216,6 +249,8 @@ El programa tiene que estar en marcha: si cerrás su ventana, no vigila ni avisa
 | Falso positivo | Es normal. Esa misma alerta no vuelve a avisar |
 | Cerrada | Resuelta. Si vuelve a pasar después de una hora, se reabre |
 | N2 o N3 | Necesitás ayuda de alguien con más experiencia |
+
+Si hay varias abiertas de la misma regla, debajo aparece **Cerrar también las otras**. No las silencia: si vuelve a pasar, avisa.
 
 **Exportar ticket** genera un archivo con todo para pasárselo a otra persona. Revisalo antes: puede tener rutas, comandos y direcciones de tu equipo.
 
@@ -271,7 +306,7 @@ La huella de un script de PowerShell se calcula apenas arranca, no de lo que ya 
 ![Consumo](consumo.png)
 
 Cada programa aparece con lo que usa ahora y lo que suele usar. Durante la primera hora de uso dice «Aprendiendo».
-El número de la pestaña indica cuántos están fuera de lo habitual. Los detalles están en el [README](../README.md#consumo).
+El número de la pestaña indica cuántos están fuera de lo habitual. Los detalles están en el [la referencia](REFERENCIA.md#consumo).
 
 ## Desde el celular
 
