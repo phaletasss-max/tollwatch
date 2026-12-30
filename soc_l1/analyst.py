@@ -223,7 +223,7 @@ def valid_model(m):
 
 
 # --- Qué se manda ---
-HOME = re.compile(r"(?i)[\\/](?:users|home)[\\/]+([^\\/\"'<>|:*?\r\n]{2,40})")
+HOME = re.compile(r"(?i)[\\/](?:users|home)[\\/]+([^\s\\/\"'<>|:*?;&$`(){}=,]{2,40})")  # sin espacios ni signos de consola: ocultarían parte de un comando
 FLAT = re.compile(r"(?i)-(?:users|home)-([^\W_]{2,40})")  # C--Users-ana-proyecto
 EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,4}")
 IP = re.compile(r"(?<![\w.:])(?:(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|(?=[\da-fA-F]*:[\da-fA-F]*:)[\da-fA-F:]{3,39}(?![\w:]))")
@@ -275,23 +275,22 @@ class Mask:
         return self.people.setdefault(name, f"persona-{len(self.people) + 1}")
 
     def _path(self, m):
-        name = m[1]
-        if m.end() == len(m.string) or m.string[m.end()] not in "\\/":  # no sigue una carpeta: después del nombre puede venir otra cosa
-            name = name.split(" ")[0]
-        if not name.strip() or name.lower() in COMMON:
+        if m[1].lower() in COMMON or re.match(r"persona-\d", m[1]):
             return m[0]
-        return m[0][:m.start(1) - m.start()] + self._name(name) + m[1][len(name):]
+        return m[0][:m.start(1) - m.start()] + self._name(m[1])
 
     def __call__(self, text):
         text = IP.sub(self._ip, MAC.sub("[dirección física]", EMAIL.sub("[correo]", text)))
-        text = FLAT.sub(self._path, HOME.sub(self._path, text))
-        return self.names.sub(lambda m: self._name(m[0]), text) if self.names else text
+        if self.names:  # primero las cuentas conocidas, que pueden tener espacios o guiones
+            text = self.names.sub(lambda m: self._name(m[0]), text)
+        return FLAT.sub(self._path, HOME.sub(self._path, text))
 
     def back(self, text, value=False):
-        """Vuelve a los datos reales, para mostrarlos en este equipo. Un nombre que solo salió de un registro queda oculto, porque en la
-        próxima consulta ya no se reconocería; salvo en un valor para configurar, que tiene que ser exacto."""
+        """Vuelve a los datos reales, para mostrarlos en este equipo. Un nombre que solo salió de un registro no vuelve, porque en la próxima
+        consulta ya no se reconocería; salvo en un valor para configurar, que tiene que ser exacto."""
         real = {v: k for d in (self.ips, self.people) for k, v in d.items() if value or d is self.ips or k.lower() in self.known}
-        return re.sub(r"\b(?:equipo-local|persona)-\d+\b", lambda m: real.get(m[0], m[0]), text)
+        other = lambda m: m[0] if value or m[0][0] == "e" else "otra persona"  # el número cambia de dueño en cada consulta
+        return re.sub(r"\b(?:equipo-local|persona)-\d+\b", lambda m: real.get(m[0]) or other(m), text)
 
 
 def _map(v, f):
@@ -396,7 +395,6 @@ class Analyst:
 
     def _run(self, r):
         d = json.loads(r["result"])
-        d.pop("ocultos", None)
         ids = sorted({a["id"] for a in d["alertas"]} | {a["alerta"] for a in d["acciones"]})
         now = {a["id"]: a for a in self.store.query(f"SELECT id,title,level,sev,status,note FROM alerts WHERE id IN ({','.join('?' * len(ids))})", *ids)}
         return {**{k: r[k] for k in ("id", "ts", "kind", "question", "provider", "model", "sent", "tokens_in", "tokens_out")}, **d, "now": now}
@@ -510,7 +508,10 @@ class Analyst:
         out, items, back = [], json.loads(said).get("ajustes"), mask.back if mask else lambda s, value=False: s
         for x in items if isinstance(items, list) else []:
             try:
-                key = back(str(x["clave"]), True)
+                raw = str(x["clave"])
+                key = back(raw, True)
+                if "otra persona" in back(raw) and not re.search(r"(?i)[\\/](?:users|home)[\\/]+persona-\d+(?:[\\/]|$)", raw):
+                    continue  # suelto, fuera de una ruta, ese nombre no se volvería a ocultar
                 if re.search(r"\b(?:equipo-local-|persona-|este-equipo\b)", key):  # un reemplazo que no se pudo deshacer
                     continue
                 text, risk, _ = advice.resolve(self.soc, x["tipo"], key, x["valor"])
