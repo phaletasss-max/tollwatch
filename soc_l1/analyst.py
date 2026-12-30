@@ -223,7 +223,7 @@ def valid_model(m):
 
 
 # --- Qué se manda ---
-HOME = re.compile(r"(?i)[\\/](?:users|home)[\\/]+([^\s\\/\"'<>|:*?;&$`(){}=,]{2,40})")  # sin espacios ni signos de consola: ocultarían parte de un comando
+HOME = re.compile(r"(?i)[\\/](?:users|home)[\\/]+((?:[^\W\d_]{1,20} ){1,3}[^\W\d_]{1,20}(?=\\)|[^\s\\/\"'<>|:*?;&$`(){}=,]{2,40})")  # «Juana Pérez\\», o sin espacios ni signos de consola: ocultarían parte de un comando
 FLAT = re.compile(r"(?i)-(?:users|home)-([^\W_]{2,40})")  # C--Users-ana-proyecto
 EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,4}")
 IP = re.compile(r"(?<![\w.:])(?:(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|(?=[\da-fA-F]*:[\da-fA-F]*:)[\da-fA-F:]{3,39}(?![\w:]))")
@@ -275,11 +275,12 @@ class Mask:
         return self.people.setdefault(name, f"persona-{len(self.people) + 1}")
 
     def _path(self, m):
-        if m[1].lower() in COMMON or re.match(r"persona-\d", m[1]):
+        if m[1].lower() in COMMON or re.fullmatch(r"persona-\d+", m[1]):
             return m[0]
         return m[0][:m.start(1) - m.start()] + self._name(m[1])
 
     def __call__(self, text):
+        text = re.sub(r"\b(persona|equipo-local|este)-(?=\d|equipo\b)", r"\1 ", text)  # un registro no puede imitar un reemplazo
         text = IP.sub(self._ip, MAC.sub("[dirección física]", EMAIL.sub("[correo]", text)))
         if self.names:  # primero las cuentas conocidas, que pueden tener espacios o guiones
             text = self.names.sub(lambda m: self._name(m[0]), text)
@@ -510,7 +511,7 @@ class Analyst:
             try:
                 raw = str(x["clave"])
                 key = back(raw, True)
-                if "otra persona" in back(raw) and not re.search(r"(?i)[\\/](?:users|home)[\\/]+persona-\d+(?:[\\/]|$)", raw):
+                if "otra persona" in back(re.sub(r"(?i)[\\/](?:users|home)[\\/]+persona-\d+(?=[\\/]|$)", "", raw)):
                     continue  # suelto, fuera de una ruta, ese nombre no se volvería a ocultar
                 if re.search(r"\b(?:equipo-local-|persona-|este-equipo\b)", key):  # un reemplazo que no se pudo deshacer
                     continue
