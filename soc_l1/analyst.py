@@ -223,7 +223,9 @@ def valid_model(m):
 
 
 # --- Qué se manda ---
-HOME = re.compile(r"(?i)[\\/](?:users|home)[\\/]+((?:[^\W\d_]{1,20} ){1,3}[^\W\d_]{1,20}(?=\\)|[^\s\\/\"'<>|:*?;&$`(){}=,]{2,40})")  # «Juana Pérez\\», o sin espacios ni signos de consola: ocultarían parte de un comando
+# Sin espacios ni signos de consola: si no, un comando podría esconderle palabras a la IA. A cambio, de una cuenta que no es de este equipo
+# puede verse el apellido. Las de este equipo se ocultan enteras, por `profiles`.
+HOME = re.compile(r"(?i)[\\/](?:users|home)[\\/]+([^\s\\/\"'<>|:*?;&$`(){}=,]{2,40})")
 FLAT = re.compile(r"(?i)-(?:users|home)-([^\W_]{2,40})")  # C--Users-ana-proyecto
 EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,4}")
 IP = re.compile(r"(?<![\w.:])(?:(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|(?=[\da-fA-F]*:[\da-fA-F]*:)[\da-fA-F:]{3,39}(?![\w:]))")
