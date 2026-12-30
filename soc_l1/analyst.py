@@ -231,12 +231,24 @@ MAC = re.compile(r"(?<![\w:-])(?:[\da-fA-F]{2}[:-]){5}[\da-fA-F]{2}(?![\w:-])")
 COMMON = {"public", "default", "all users", "user", "usuario", "root", "admin", "administrator", "system", "runner"}
 
 
+def profiles():
+    """Las cuentas que existen en este equipo, según sus carpetas. No sale de los registros, así que un atacante no puede agregar nombres."""
+    names = set()
+    for top in ("/home", "/Users", "/mnt/c/Users", "C:/Users") if os.name != "nt" else ("C:/Users",):
+        try:
+            names.update(os.listdir(top))
+        except OSError:
+            pass
+    return names
+
+
 class Mask:
     """Cambia lo que identifica a la persona por palabras genéricas. El mismo dato recibe siempre el mismo reemplazo, y `back` lo deshace."""
 
-    def __init__(self, texts, own=(), people=()):
+    def __init__(self, texts, own=(), people=(), programs=()):
         self.own, names = set(own), {n for t in texts for m in (*HOME.findall(t), *FLAT.findall(t)) for n in (m.strip(), m.split()[0] if m.split() else "")}
-        names.update(p.split("\\")[-1] for p in people)
+        names = {n for n in names if n.lower() not in programs}  # «/home/powershell» en un comando no puede tapar a PowerShell
+        names.update(p.split("\\")[-1] for p in (*people, *profiles()))
         for get in (getpass.getuser, socket.gethostname):
             try:
                 names.add(get())
@@ -368,6 +380,7 @@ class Analyst:
 
     def _run(self, r):
         d = json.loads(r["result"])
+        d.pop("ocultos", None)
         ids = sorted({a["id"] for a in d["alertas"]} | {a["alerta"] for a in d["acciones"]})
         now = {a["id"]: a for a in self.store.query(f"SELECT id,title,level,sev,status,note FROM alerts WHERE id IN ({','.join('?' * len(ids))})", *ids)}
         return {**{k: r[k] for k in ("id", "ts", "kind", "question", "provider", "model", "sent", "tokens_in", "tokens_out")}, **d, "now": now}
@@ -382,10 +395,6 @@ class Analyst:
     def prepare(self, kind="revisar", question="", ids=None, days=7):
         """El texto exacto que se enviaría, y las alertas que incluye, como estaban en ese momento."""
         return self._prepare(kind, question, ids, days)[:2]
-
-    def _names(self):
-        """Nombres que ya se ocultaron. Vuelven a aparecer en respuestas y notas guardadas, a veces sin la ruta que permitía reconocerlos."""
-        return json.loads(self.store.setting("ia_names") or "[]")
 
     def _secrets(self):
         return [k for k in map(self.key, PROVIDERS) if len(k) >= 16]
@@ -419,17 +428,24 @@ class Analyst:
             if size > MAX_TEXT and data["alertas"]:
                 break
             data["alertas"].append(one)
+        said_before = []  # nombres ocultos en esta conversación: vuelven en las respuestas, sin la ruta que permitía reconocerlos
         if kind == "pregunta":  # para poder repreguntar
             last = self.store.query("SELECT question, result FROM ia WHERE kind='pregunta' AND ts>? ORDER BY id DESC LIMIT 6", time.time() - 3600)
             data["conversacion_anterior"] = [{"pregunta": r["question"], "respuesta": d["resumen"], "ajustes_propuestos": [x["texto"] + (" (aplicado)" if x.get("hecha") else "") for x in d.get("ajustes", [])]}
                                              for r in reversed(last) for d in [json.loads(r["result"])]]
+            said_before = [n for r in last for n in json.loads(r["result"]).get("ocultos", [])]
         data = _map(data, redact)
         ask, mask = redact(question or TASKS[kind]), None
         if self.cfg["hide"]:
             blob = []
             _map(data, lambda s: blob.append(s) or s)
             seen = [a["evidencia"] for a in data["alertas"]]
-            mask = Mask([*blob, ask], [str(e.get("LocalIp")) for e in seen], [str(e["Owner"]) for e in seen if e.get("Owner")] + self._names())
+            if facts:  # la tabla del informe tiene más alertas que las que lee la IA
+                ids = [a["id"] for a in facts["alertas"]]
+                seen += [json.loads(r["evidence"] or "{}") for r in self.store.query(f"SELECT evidence FROM alerts WHERE id IN ({','.join('?' * len(ids))})", *ids)]
+                blob += [a["title"] for a in facts["alertas"]] + [str(v) for e in seen for v in e.values()]
+            programs = {str(e.get(k) or "").lower().rsplit(".", 1)[0] for e in seen for k in ("ProcessName", "ParentName")}
+            mask = Mask([*blob, ask], [str(e.get("LocalIp")) for e in seen], [str(e["Owner"]) for e in seen if e.get("Owner")] + said_before, programs)
             data, ask = _map(data, mask), mask(ask)
             facts = facts and {**facts, "alertas": [{**a, "title": mask(a["title"])} for a in facts["alertas"]]}  # el informe se comparte
         # «</datos>» dentro de un comando no puede cerrar el bloque
@@ -452,8 +468,6 @@ class Analyst:
             if self._today()["n"] >= cfg["daily"]:
                 raise Problem(f"Se llegó al tope de {cfg['daily']} consultas de hoy. Se cambia en Conexión.")
             text, sent, mask, facts = self._prepare(kind, question, ids, days)
-            if mask and set(mask.people) - set(self._names()):
-                self.store.set_setting("ia_names", json.dumps(list(dict.fromkeys([*mask.people, *self._names()]))[:300]))
             system, schema = ORDERS.get(kind, (SYSTEM, SCHEMA))
             model = self.model(provider)
             tin = tout = 0
@@ -464,6 +478,7 @@ class Analyst:
                     result = _map(result, mask.back)
                 if kind == "pregunta":
                     result["ajustes"] = self._tweaks(said, mask)
+                    result["ocultos"] = list(mask.people)[:100] if mask else []
             except Problem as e:  # también cuenta para el tope: puede haberse cobrado
                 self._save(kind, question, provider, model, len(sent), {"resumen": "", "error": str(e), "alertas": [], "acciones": []}, tin, tout)
                 raise

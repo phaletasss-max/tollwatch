@@ -16,7 +16,7 @@ KINDS = {
     "avisar_puerto": "que un puerto avise siempre. clave: puerto o rango; valor: escucha, entra, sale o todas",
     "permitir_ip": "que una IP o red deje de avisar. clave: IP o red; valor vacío",
     "avisar_ip": "que una IP o dominio avise siempre. clave: IP, red o dominio; valor vacío",
-    "permitir_programa": "que un programa deje de avisar. clave: nombre, ruta o SHA-256; valor vacío",
+    "permitir_programa": "que un programa deje de avisar. clave: nombre, ruta completa o SHA-256, sin comodines; valor vacío",
     "avisar_programa": "que un programa avise siempre. clave: nombre, ruta o SHA-256; valor vacío",
     "quitar_de_la_lista": "borrar un permiso o vigilancia de «listas». clave: el valor exacto; valor vacío",
     "avisos": "desde qué nivel sale una notificación del sistema. clave vacía; valor: apagados, 7, 12 o 15",
@@ -31,9 +31,6 @@ THING = {"puerto": "el puerto", "ip": "la dirección", "programa": "el programa"
 FROM = {7: "lo sospechoso y lo más grave (desde nivel 7)", 12: "las amenazas y lo crítico (desde nivel 12)", 15: "solo lo crítico (nivel 15)"}
 
 
-SHARED = {"appdata", "local", "roaming", "locallow", "temp", "tmp", "downloads", "descargas", "desktop", "escritorio", "documents", "documentos"}
-
-
 def _too_wide(kind, value):
     """Un permiso propuesto por la IA tiene que nombrar algo puntual. A mano, en Configuración, se puede poner cualquiera."""
     if kind == "puerto":
@@ -45,13 +42,7 @@ def _too_wide(kind, value):
         except ValueError:  # un dominio puede abarcar miles de sitios
             return True
         return net.prefixlen < (16 if net.version == 4 else 48)
-    if not re.search(r"[*?\[]", value):
-        return False
-    # Con comodín, solo «todo lo de esta carpeta», y que sea una carpeta propia y profunda
-    path = value.replace("\\", "/").lower()
-    m = re.fullmatch(r"(?:[a-z]:|/mnt/[a-z](?=/))?((?:/[^/*?\[\]]+){3,})/\*", path)
-    folders = m[1].strip("/").split("/") if m else []
-    return not folders or folders[-1] in SHARED or bool({".", ".."} & set(folders)) or folders[0] == "mnt"
+    return bool(re.search(r"[*?\[\]]", value))  # sin comodines: una carpeta entera se permite solo a mano
 
 
 def _number(v):

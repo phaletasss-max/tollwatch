@@ -1461,14 +1461,14 @@ class AnalystTest(Base):
     def test_la_ia_no_puede_proponer_algo_peligroso(self):
         self.policy()
         for bad in (("respuesta_automatica", "", "real"), ("permitir_programa", "*", ""), ("permitir_programa", "*.exe", ""), ("permitir_programa", "/home/*", ""), ("permitir_programa", "[!x]*", ""), ("permitir_programa", "C:\\*", ""),
-                    *(("permitir_programa", p, "") for p in ("*exe", "/home*", "/usr*", "*users*", "/a/b/c*", "/mnt/c/Users/*", "/mnt/c/Users/ana/*", "C:/Users/ana/AppData/*", "/home/ana/x/../*", "/home/ana/*/x/*", "python*")),
+                    *(("permitir_programa", p, "") for p in ("*exe", "/home*", "/usr*", "*users*", "/a/b/c*", "/mnt/c/Users/*", "/mnt/c/Users/ana/*", "C:/Users/ana/AppData/*", "/home/ana/x/../*", "/home/ana/*/x/*", "python*", "/home/ana/.local/bin/*", "/usr/local/bin/*", "C:/Users/Public/Music/*")),
                     ("permitir_ip", "*.com", ""), ("permitir_ip", "*.github.io", ""), ("permitir_ip", "example.com", ""),
                     ("permitir_ip", "0.0.0.0/0", ""), ("permitir_ip", "10.0.0.0/8", ""), ("permitir_ip", "::/0", ""), ("permitir_puerto", "1-65535", "todas"), ("nivel_regla", "NIX-001", "0"), ("nivel_regla", "NO-EXISTE", "5"),
                     ("nivel_regla", "POL-001", "1"), ("avisos", "", "3"), ("dias_guardados", "", "0"), ("dias_guardados", "", "-1"), ("borrar_todo", "", ""), ("permitir_programa", "a\u202eexe.txt", ""), ("encender_regla", "NIX-001", ""), ("avisos", "", "12")):
             with self.subTest(bad), self.assertRaises(ValueError):
                 advice.resolve(self.soc, *bad)
         self.assertEqual(self.chat(("permitir_programa", "*", ""), ("respuesta_automatica", "", "real"))[0]["ajustes"], [])
-        for good in (("permitir_programa", "/home/ana/proyecto/*", ""), ("permitir_programa", "C:\\Users\\ana\\proyecto\\*", ""), ("permitir_programa", "python3", ""), ("permitir_ip", "192.0.2.0/24", ""), ("respuesta_automatica", "", "apagado")):
+        for good in (("permitir_programa", "/home/ana/proyecto/x.py", ""), ("permitir_programa", "python3", ""), ("permitir_ip", "192.0.2.0/24", ""), ("respuesta_automatica", "", "apagado")):
             self.assertTrue(advice.resolve(self.soc, *good)[1], good)  # se puede, con advertencia
 
     def test_los_nombres_siguen_ocultos_en_la_conversacion(self):
@@ -1482,6 +1482,26 @@ class AnalystTest(Base):
         text = self.chat(question="¿y marta-gil es de confianza?")[1]
         self.assertIn("Lo abrió persona-", text)
         self.assertNotIn("marta-gil", text)
+        self.assertNotIn("ocultos", self.ia.view()["runs"][0])
+        with unittest.mock.patch("soc_l1.analyst.profiles", return_value={"lucrecia"}):  # las cuentas reales se ocultan siempre
+            self.assertNotIn("lucrecia", self.chat(question="¿y lucrecia?")[1])
+
+    def test_un_atacante_no_puede_tapar_el_nombre_de_un_programa(self):
+        self.alert(who="powershell.exe", CommandLine="powershell.exe /home/powershell/a /home/marta-gil/b")
+        text = self.ia.prepare()[0]
+        self.assertIn("powershell.exe", text)
+        self.assertNotIn("marta-gil", text)
+
+    def test_la_tabla_del_informe_oculta_tambien_lo_que_la_ia_no_leyo(self):
+        for i in range(35):
+            self.alert(who=f"uno{i}")
+        last = self.alert("NIX-034", "x", Owner="PC" + chr(92) + "carlota", CommandLine="/home/marta-gil/x")
+        with self.store.lock, self.store.db:
+            self.store.db.execute("UPDATE alerts SET title='marta-gil y carlota' WHERE id=?", (last,))
+        _, sent, _, facts = self.ia._prepare("informe", "", None, 7)
+        self.assertNotIn(last, sent)
+        self.assertIn(last, [a["id"] for a in facts["alertas"]])
+        self.assertNotRegex(json.dumps(facts), "marta-gil|carlota")
 
     def test_en_el_informe_lo_cerrado_no_tapa_lo_abierto(self):
         done = [self.alert(who=f"viejo{i}") for i in range(35)]

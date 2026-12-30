@@ -223,7 +223,7 @@ Terminar un programa, silenciar una alerta o cerrar una grave siempre queda prop
 
 **Configurar conversando.** Contale cómo usás la computadora o pedile algo concreto: «avisame solo de lo crítico», «uso el puerto 8080 para mis proyectos». Propone
 cambios de notificaciones, niveles, puertos, direcciones, programas y plazos, y cada uno tiene su botón **Aplicar**. Si un cambio te deja menos protegido, lo dice y pide
-confirmación. No puede activar el corte automático real ni permitir cosas muy amplias, como todos los programas.
+confirmación. No puede activar el corte automático real ni permitir cosas muy amplias, como una carpeta entera: eso se hace a mano en Configuración.
 
 **Informes.** Elegí el período y tocá **Crear informe**. Las cifras y la lista de alertas las calcula TollWatch; el texto lo escribe la IA. Para tenerlo en PDF, abrí el
 archivo descargado y elegí Imprimir, Guardar como PDF. Leelo antes de compartirlo.
