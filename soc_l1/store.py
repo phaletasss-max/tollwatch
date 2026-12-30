@@ -140,7 +140,8 @@ class Store:
             old = self.db.execute("SELECT * FROM alerts WHERE fp=?", (a["fp"],)).fetchone()
             if old:
                 status, fresh = old["status"], 0
-                if status == "cerrada" and now - old["last"] > REOPEN_AFTER:
+                # Desde que se cerró, no desde la última vez: si no, algo que se repite cada minuto no volvería a avisar nunca
+                if status == "cerrada" and (now - (old["closed"] or old["last"]) > REOPEN_AFTER or a["level"] > old["level"]):
                     status, fresh = "nueva", old["id"]
                     self.db.execute("UPDATE alerts SET tier=1,opened=?,acked=NULL,closed=NULL WHERE id=?", (now, old["id"]))
                     self._log(old["id"], "Reabierta: volvió a ocurrir")
@@ -194,9 +195,9 @@ class Store:
                             (self._next(), status, note, tier, acked, closed, aid))
             return dict(self.db.execute("SELECT * FROM alerts WHERE id=?", (aid,)).fetchone())
 
-    def close_alike(self, rule, note):
-        """Cierra las demás abiertas de una regla. Si algo vuelve a pasar, su alerta se reabre."""
-        rows = self.query("SELECT id, note FROM alerts WHERE rule=? AND status IN ('nueva','en_curso','escalada')", rule)
+    def close_alike(self, rule, note, seen):
+        """Cierra otras abiertas de una regla: solo las que la persona vio, y si no se agravaron desde entonces. `seen`: {id: nivel}."""
+        rows = [r for r in self.query("SELECT id, note, level FROM alerts WHERE rule=? AND status IN ('nueva','en_curso','escalada')", rule) if r["level"] <= seen.get(r["id"], -1)]
         for r in rows:
             self.triage(r["id"], "cerrada", r["note"] or note)
         return len(rows)

@@ -4,6 +4,7 @@
 
 - **Analista IA:** Claude, GPT o Gemini revisan las alertas, contestan preguntas y proponen qué hacer. Apagado de fábrica y con tu propia clave.
 - **Cerrar juntas** todas las alertas abiertas de una misma regla.
+- Una alerta cerrada vuelve a avisar a la hora aunque lo que la causa no haya parado, o enseguida si se agrava.
 - **Accesibilidad:** contraste, títulos y zonas para lectores de pantalla en todas las páginas.
 - Notificaciones del sistema para lo alto y lo crítico, con la página cerrada.
 - Aprender: ocho lecciones con ataques simulados.

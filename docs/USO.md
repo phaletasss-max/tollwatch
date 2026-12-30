@@ -216,7 +216,7 @@ suscripción a ChatGPT, Claude o Gemini no la incluye.
 | Modo | Qué hace |
 |---|---|
 | Solo cuando le pregunto | Explica y propone. Cada acción se aplica con un clic tuyo |
-| Automático | Revisa sola las alertas nuevas desde el nivel que elijas. Por su cuenta deja notas, escala y cierra las de nivel menor a 7 |
+| Automático | Revisa sola las alertas nuevas desde el nivel que elijas. Por su cuenta deja notas, escala y cierra las de nivel menor a 7 que considere normales con confianza alta |
 
 En automático, **pausar programas** se habilita aparte: solo en alertas de nivel 12 o más que considere peligrosas con confianza alta, y hasta 3 en 10 minutos.
 Terminar un programa, silenciar una alerta o cerrar una grave siempre queda propuesto, para que lo decidas vos.

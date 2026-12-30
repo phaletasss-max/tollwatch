@@ -1343,9 +1343,26 @@ class AnalystTest(Base):
         other = self.alert("NIX-034", "curl")
         self.store.triage(same[1], "falso_positivo", "la mía")
         self.store.triage(same[2], "en_curso", "ya la miré")
-        self.assertEqual(self.store.close_alike("NIX-001", "todas"), 2)
+        self.assertEqual(self.store.close_alike("NIX-001", "todas", {same[0]: 0}), 0)  # se agravó desde que la vio
+        self.assertEqual(self.store.close_alike("NIX-001", "todas", {i: 15 for i in (*same, other)}), 2)
         self.assertEqual({a["id"]: (a["status"], a["note"]) for a in self.store.query("SELECT * FROM alerts")},
                          {same[0]: ("cerrada", "todas"), same[1]: ("falso_positivo", "la mía"), same[2]: ("cerrada", "ya la miré"), other: ("nueva", "")})
+
+    def test_lo_que_se_repite_sin_parar_vuelve_a_avisar(self):
+        aid = self.alert()
+        self.store.triage(aid, "cerrada", "")
+        now = lambda: self.store.query("SELECT status FROM alerts")[0]["status"]
+        self.alert()
+        self.assertEqual(now(), "cerrada")
+        with self.store.lock, self.store.db:  # se cerró hace mucho, pero siguió pasando hasta recién
+            self.store.db.execute("UPDATE alerts SET closed=closed-90000")
+        self.alert()
+        self.assertEqual(now(), "nueva")
+        self.store.triage(aid, "cerrada", "")
+        with self.store.lock, self.store.db:  # recién cerrada, y ahora es más grave
+            self.store.db.execute("UPDATE alerts SET level=3")
+        self.alert()
+        self.assertEqual(now(), "nueva")
 
     def test_la_respuesta_solo_puede_elegir_de_la_lista(self):
         out = analyst.check(self.reply((1, "pausar"), (99, "cerrar"), (1, "borrar_todo"), (1, "pausar"), verdicts=[(1, "normal", "alta"), (99, "normal", "alta"), (1, "peligroso", "alta")]), {1})
@@ -1366,14 +1383,26 @@ class AnalystTest(Base):
         # Una alerta que convence a la IA de que es normal no puede esconderse sola
         self.assertEqual(ask((grave, "cerrar"), (grave, "falso_positivo"), (grave, "en_curso"), (grave, "terminar"), (grave, "pausar"), (leve, "falso_positivo"), verdicts=[(grave, "peligroso", "alta")]), [False] * 6)
         self.assertEqual((set(status().values()), self.acted), ({"nueva"}, []))
+        self.assertEqual(ask((leve, "cerrar"), (grave, "nota"), verdicts=[(leve, "normal", "media")]), [False, True])
         self.assertEqual(ask((leve, "cerrar"), (grave, "nota"), kind="pregunta"), [False, False])
-        self.assertEqual(ask((leve, "cerrar"), (grave, "nota")), [True, True])
+        self.assertEqual(ask((leve, "cerrar"), (grave, "nota"), verdicts=[(leve, "normal", "alta")]), [True, True])
         self.assertEqual(status(), {grave: "nueva", leve: "cerrada"})
         self.assertIn("porque sí", self.store.query("SELECT note FROM alerts WHERE id=?", grave)[0]["note"])
         self.ia.configure({"pause": True})
+        self.assertEqual(ask((grave, "pausar"), verdicts=[(grave, "peligroso", "alta")]), [False])  # no se sabe qué proceso fue
+        with self.store.lock, self.store.db:
+            self.store.db.execute("UPDATE alerts SET proc_id=77")
+
+        def slow(*a):  # mientras la IA piensa, la alerta pasa a ser de otro proceso
+            with self.store.lock, self.store.db:
+                self.store.db.execute("UPDATE alerts SET proc_id=proc_id+1")
+            return self.reply((grave, "pausar"), verdicts=[(grave, "peligroso", "alta")]), 1, 1
+        with unittest.mock.patch("soc_l1.analyst.call", side_effect=slow):
+            self.assertIn("cambió", self.ia.ask()["acciones"][0]["detalle"])
+        self.assertEqual(self.acted, [])
         self.assertEqual(ask((grave, "pausar"), verdicts=[(grave, "peligroso", "media")]), [False])
         self.assertEqual([ask((grave, "pausar"), verdicts=[(grave, "peligroso", "alta")])[0] for _ in range(4)], [True, True, True, False])
-        self.assertEqual(self.acted, [("pausar", "alerts", grave, "auto", "NIX-001")] * 3)
+        self.assertEqual(self.acted, [("pausar", "procs", 78, "auto", "NIX-001", grave)] * 3)
         self.assertEqual(ask((grave, "escalar")), [True])
         self.assertEqual(ask((grave, "nota")), [False])  # ya no es nueva: alguien la está viendo
 

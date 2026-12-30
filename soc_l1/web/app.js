@@ -238,9 +238,9 @@ function alertDetail(r) {
     title: +t > r.tier ? `Escalar a ${code}` : +t < r.tier ? `Devolver a ${code}` : 'Nivel actual',
     onclick: () => { if (+t !== r.tier) triage(r, +t > 1 ? 'escalada' : 'en_curso', note.value, +t); },
   }, el('b', {}, code), name)));
-  const alike = [...data.alerts.values()].filter(a => a.rule === r.rule && a.id !== r.id && isOpen(a)).length;
+  const same = [...data.alerts.values()].filter(a => a.rule === r.rule && a.id !== r.id && isOpen(a)).map(a => [a.id, a.level]), alike = same.length;
   const closeAll = !alike ? null : el('p', { class: 'row' }, el('button', { onclick: e => e.target.parentNode.replaceChildren(
-    `Se cierran esta y ${alike === 1 ? 'otra' : `otras ${alike}`}. Si vuelve a pasar, avisa de nuevo.`, el('button', { onclick: () => triage(r, 'cerrada', note.value, undefined, true) }, 'Sí, cerrarlas'), el('button', { onclick: () => select(r.id) }, 'Cancelar')) },
+    `Se cierran esta y ${alike === 1 ? 'otra' : `otras ${alike}`}. Si vuelve a pasar, avisa de nuevo.`, el('button', { onclick: () => triage(r, 'cerrada', note.value, undefined, same) }, 'Sí, cerrarlas'), el('button', { onclick: () => select(r.id) }, 'Cancelar')) },
     `Cerrar también ${alike === 1 ? 'la otra' : `las otras ${alike}`} de esta regla`));
   const event = ev.flow || ev.http ? [] : [el('h3', {}, 'Evidencia: último evento'), dl(Object.entries(JSON.parse(r.evidence || '{}')).map(([k, v]) => [k, v, 'mono']))];
   return [el('h2', {}, r.title), el('p', {}, r.detail), r.description ? el('p', { class: 'dim' }, r.description) : null, levelScale(r.level),

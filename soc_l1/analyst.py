@@ -334,7 +334,7 @@ class Analyst:
         return self.store.query("SELECT * FROM alerts WHERE status IN ('nueva','en_curso','escalada') ORDER BY level DESC, last DESC LIMIT ?", MAX_ALERTS)
 
     def prepare(self, kind="revisar", question="", ids=None):
-        """El texto exacto que se enviaría, y las alertas que incluye."""
+        """El texto exacto que se enviaría, y las alertas que incluye, como estaban en ese momento."""
         question = str(question or "").strip()[:2000]
         if kind not in (*TASKS, "pregunta") or kind == "pregunta" and not question:
             raise ValueError("consulta inválida")
@@ -366,7 +366,7 @@ class Analyst:
             data, ask = _map(data, mask), mask(ask)
         # «</datos>» dentro de un comando no puede cerrar el bloque
         text = json.dumps(data, ensure_ascii=False, indent=1).replace("<", "\\u003c")
-        return f"<datos>\n{text}\n</datos>\n\nPedido de la persona: {ask}", [a["id"] for a in data["alertas"]]
+        return f"<datos>\n{text}\n</datos>\n\nPedido de la persona: {ask}", {a["id"]: a for a in rows[:len(data["alertas"])]}
 
     def ask(self, kind="revisar", question="", ids=None):
         cfg = self.cfg
@@ -390,7 +390,7 @@ class Analyst:
                 self._save(kind, question, provider, model, len(sent), {"resumen": "", "error": str(e), "alertas": [], "acciones": []}, tin, tout)
                 raise
             if cfg["mode"] == "automatico" and kind in ("auto", "revisar"):
-                self._act(result, PROVIDERS[provider]["name"])
+                self._act(result, PROVIDERS[provider]["name"], sent)
             rid = self._save(kind, question, provider, model, len(sent), result, tin, tout)
             return self._run(self.store.query("SELECT * FROM ia WHERE id=?", rid)[0])
         finally:
@@ -425,21 +425,24 @@ class Analyst:
                 print(f"Analista IA: {e if isinstance(e, Problem) else type(e).__name__}", flush=True)
             time.sleep(GAP)
 
-    def _act(self, result, who):
+    def _act(self, result, who, sent):
         """Hace solo lo que se puede deshacer y no esconde nada grave. Lo demás queda propuesto, para que decida la persona."""
         verdicts = {a["id"]: a for a in result["alertas"]}
         for x in result["acciones"]:
             a = next(iter(self.store.query("SELECT * FROM alerts WHERE id=?", x["alerta"])), None)
             if not a or a["status"] != "nueva":  # la persona ya la tocó
                 continue
+            if any(a[k] != sent[a["id"]][k] for k in ("level", "proc_id", "evidence")):  # la IA opinó sobre otra cosa
+                x["detalle"] = "No se hizo: la alerta cambió mientras la IA la revisaba."
+                continue
             v, note = verdicts.get(a["id"]), "\n".join(filter(None, (a["note"], f"{who}: {x['motivo']}")))
             if x["tipo"] == "nota":
                 self.store.triage(a["id"], a["status"], note)
             elif x["tipo"] == "escalar":
                 self.store.triage(a["id"], "escalada", note)
-            elif x["tipo"] == "cerrar" and a["level"] < 7:
+            elif x["tipo"] == "cerrar" and a["level"] < 7 and v and (v["veredicto"], v["confianza"]) == ("normal", "alta"):
                 self.store.triage(a["id"], "cerrada", note)
-            elif x["tipo"] == "pausar" and self.cfg["pause"] and a["level"] >= 12 and v and (v["veredicto"], v["confianza"]) == ("peligroso", "alta"):
+            elif x["tipo"] == "pausar" and a["proc_id"] and self.cfg["pause"] and a["level"] >= 12 and v and (v["veredicto"], v["confianza"]) == ("peligroso", "alta"):
                 now = time.time()
                 while self.recent and now - self.recent[0] > BRAKE_SECONDS:
                     self.recent.popleft()
@@ -448,7 +451,7 @@ class Analyst:
                     continue
                 self.recent.append(now)
                 try:
-                    done = self.soc.responder.act("pausar", "alerts", a["id"], "auto", a["rule"])
+                    done = self.soc.responder.act("pausar", "procs", a["proc_id"], "auto", a["rule"], a["id"])
                     x["detalle"] = done["detail"]
                     if not done["ok"]:
                         continue

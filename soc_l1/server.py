@@ -419,7 +419,7 @@ def make_handler(soc, access=None, port=None, lock=None):
                     d = json.loads(body)
                     row = soc.store.triage(int(d["id"]), d["status"], d.get("note", ""), d.get("tier"))
                     if row and d.get("alike") and d["status"] == "cerrada":
-                        soc.store.close_alike(row["rule"], row["note"])
+                        soc.store.close_alike(row["rule"], row["note"], {int(i): int(level) for i, level in d["alike"]})
                     return self.json(200 if row else 404, row)
                 if self.path == "/api/notify/test":
                     return self.json(403, {"error": "la prueba solo se hace desde el propio equipo"}) if access else self.json(200, soc.notifier.test())
