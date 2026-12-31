@@ -66,7 +66,7 @@
 ## Falta hacer
 
 - [ ] Ejecutar los ataques de Atomic Red Team en una máquina virtual. Hoy solo se leen ([evaluación](EVALUACION.md)).
-- [ ] Fuera de Windows, de una orden de más de 32.768 caracteres las reglas leen el principio y el final, no el medio.
+- [ ] Fuera de Windows, de una orden de más de 32.768 caracteres las reglas leen el principio y el final, no el medio. Cuando pasa, avisa `NIX-035`.
 - [ ] Muchas reglas de `tecnicas.yml` buscan dos partes a no más de unos cientos de caracteres, para no volverse lentas: separarlas con relleno las esquiva.
 - [ ] Carriles por tipo de tráfico en la carretera de verdad. Por ahora están solo en Aprender.
 - [ ] `RED-001` avisa una vez por IP: un servicio con muchas direcciones repite el aviso. No se agrupa por nombre porque lo define el dueño de la IP.

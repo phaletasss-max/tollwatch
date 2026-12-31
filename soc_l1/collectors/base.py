@@ -1,5 +1,6 @@
 """Piezas comunes: ciclo de sondeo y conversión de fotos de sockets en conexiones con inicio, fin y dirección."""
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -10,6 +11,7 @@ from ..net import scope_of
 from ..usage import Usage
 
 RULE_TEXT = 32768  # lo que las reglas leen de una orden: lo máximo que admite Windows. A la base van 1000 caracteres
+BLANK = re.compile(r"\s{9,}")  # relleno: separa las partes de un ataque y hace lentas a las reglas
 NO_PROC = {"name": "", "path": "", "cmd": "", "parent": "", "parent_path": "", "parent_cmd": "", "signer": "", "owner": "desconocido"}
 
 
@@ -163,14 +165,15 @@ class Tracker:
         full = p.pop("full", p["cmd"])
         found = tokens.find(full, "línea de comandos") + p.pop("env_tokens", []) + (report["tokens"] if report else [])
         inside = tokens.redact(decoded(full))
-        full = tokens.redact(full)
-        if len(full) > RULE_TEXT:  # solo pasa fuera de Windows: el principio y el final
+        full = BLANK.sub(lambda m: "\n" if "\n" in m[0] or "\r" in m[0] else " ", tokens.redact(full))
+        omitted = max(0, len(full) - RULE_TEXT)
+        if omitted:  # solo pasa fuera de Windows: el principio y el final, y avisa NIX-035
             full = f"{full[:RULE_TEXT * 3 // 4]}\n…\n{full[-RULE_TEXT // 4:]}"
         p["cmd"] = tokens.redact(p["cmd"])[:1000]  # a la base no llega ningún valor secreto
         p["parent_cmd"] = tokens.redact(p["parent_cmd"])[:1000]
         p["id"] = self.store.add_proc({**p, "src": self.src, "pid": pid, "ts": time.time(), "tokens": json.dumps(tokens.safe(found), ensure_ascii=False),
                                        "script": json.dumps(tokens.safe(report), ensure_ascii=False) if report else None})
-        ev = {**self.base("process_creation"), **process_fields(p, pid), **p.get("shown", {}), "CommandLine": full}
+        ev = {**self.base("process_creation"), **process_fields(p, pid), **p.get("shown", {}), "CommandLine": full, "Omitted": omitted or ""}
         if inside:  # las reglas leen también lo que venía codificado
             ev.update(Decoded=inside, CommandLine=f"{full}\n{inside}")
         self.detector.event(ev, replay=replay)

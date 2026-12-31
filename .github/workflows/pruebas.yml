@@ -24,11 +24,11 @@ jobs:
       - name: Pruebas
         shell: bash
         run: |
-          python -m unittest discover -s tests -v 2>&1 | tee salida.txt
-          estado=${PIPESTATUS[0]}
+          set +e
+          python -m unittest discover -s tests -v > salida.txt 2>&1
+          estado=$?
+          cat salida.txt
           if [ "$estado" != 0 ]; then  # qué falló, a la vista sin abrir el registro
-            detalle=$(sed -n '/^=====/,$p' salida.txt | head -c 12000)
-            detalle=${detalle//'%'/'%25'}; detalle=${detalle//$'\r'/}; detalle=${detalle//$'\n'/'%0A'}
-            echo "::error title=Pruebas que fallaron::$detalle"
+            python -X utf8 -c 'import sys; t = open("salida.txt", encoding="utf-8", errors="replace").read(); t = t[t.find("=" * 60):][:12000]; sys.stdout.write("::error title=Pruebas que fallaron::" + t.replace("%", "%25").replace("\r", "").replace("\n", "%0A") + "\n")'
           fi
           exit "$estado"

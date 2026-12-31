@@ -219,7 +219,7 @@ title: Un programa averigua qué defensas hay
 id: e15f4f66-6820-494d-ac1c-bd82c8518091
 logsource: {category: process_creation}
 detection:
-  proc: {CommandLine|re|i: '(Get-Process|tasklist|\bps\b)((?!\bps\b)[\s\S]){0,800}(\*?virus|carbonblack|cylance|falcon|crowdstrike|sentinelone|LittleSnitch|Little\\? Snitch|osqueryd|santad|CbDefense)'}
+  proc: {CommandLine|re|i: '(Get-Process|tasklist|\bps\b)((?!Get-Process|tasklist|\bps\b)[\s\S]){0,800}(\*?virus|carbonblack|cylance|falcon|crowdstrike|sentinelone|LittleSnitch|Little\\? Snitch|osqueryd|santad|CbDefense)'}
   wmi: {CommandLine|re|i: 'AntiVirusProduct|MSAcpi_ThermalZoneTemperature|csrutil\s+status|ioreg\b.{0,300}(Manufacturer|IOPlatform)|(dmidecode|systemd-detect-virt|SPHardwareDataType)[\s\S]{0,800}(grep|virt|vmware|qemu)'}
   fw: {CommandLine|re|i: 'netsh(\.exe)?"?\s+advfirewall\s+(firewall\s+)?(show|dump)'}
   condition: 1 of them
@@ -231,7 +231,7 @@ title: Barrido de equipos o puertos por comando
 id: a1ddf2d6-5dc2-4f9d-88e7-9b10d22b399c
 logsource: {category: process_creation}
 detection:
-  sweep: {CommandLine|re|i: 'for\s+/l\s.{0,300}ping|(\d+\.\.\d+|seq\s+\d+\s+\d+)[\s\S]{0,800}(Test-Connection|Test-NetConnection|\bping\b|TcpClient|\bnc\s)|(TcpClient|BeginConnect)[\s\S]{0,800}(foreach|for\s*\()|(foreach|for\s*\()[\s\S]{0,800}(TcpClient|BeginConnect)'}
+  sweep: {CommandLine|re|i: 'for\s+/l\s.{0,300}ping|(\d\.\.\d|seq\s+\d+\s+\d+)[\s\S]{0,800}(Test-Connection|Test-NetConnection|\bping\b|TcpClient|\bnc\s)|(TcpClient|BeginConnect)[\s\S]{0,800}(foreach|for\s*\()|(foreach|for\s*\()[\s\S]{0,800}(TcpClient|BeginConnect)'}
   condition: sweep
 falsepositives: [Diagnóstico de red propio]
 tags: [attack.discovery, attack.t1018, attack.t1046]
@@ -306,7 +306,7 @@ logsource: {category: process_creation}
 detection:
   find: {CommandLine|re|i: 'find\s+/?\S*\s.{0,300}(id_rsa|id_ed25519|\.pem|\*\.key|\.p12|\.pfx|\.gnupg|\.npmrc|\.vault-token|\.git-credentials|credentials|msal_token_cache|\.kdbx?|terraform\.tfstate|\.travis\.yml|\.gitlab-ci\.yml|\.drone\.yml|/\.oci/|known_hosts|\.mozilla|/Firefox/|/Google/Chrome/|Safari/Bookmarks|Login Data)'}
   whole: {CommandLine|re: 'find\s+(/|//\S*|~|\$HOME|/home|/Users)\s'}
-  grep: {CommandLine|re|i: 'grep\s+(-\w+\s+)*-?\w*r\w*\s+(-\w+\s+)*["'']?(pass|passwd|password|secret|token)\w*["'']?\s+(/|/home|/etc|~)(\s|$|;)'}
+  grep: {CommandLine|re|i: 'grep\s+(-\w+\s+)*-?[^\Wr]*r\w*\s+(-\w+\s+)*["'']?(pass|passwd|password|secret|token)\w*["'']?\s+(/|/home|/etc|~)(\s|$|;)'}
   hist: {CommandLine|re|i: '(cat|grep|less)\s.{0,300}\.(bash|zsh|mysql|psql|python)_history.{0,300}(grep|pass|ssh|token|>)'}
   k8s: {CommandLine|contains: '/run/secrets/kubernetes.io/serviceaccount'}
   keychain: {CommandLine|re|i: '(ditto|cp|tar|zip|rsync)\s.{0,300}Library/(Keychains|Cookies)|Cookies\.binarycookies'}
@@ -331,8 +331,8 @@ title: Archivo de inicio de la consola modificado por comando
 id: 1c12865a-43fc-459c-9916-a65b8329d22b
 logsource: {category: process_creation}
 detection:
-  rc: {CommandLine|re: '(>>?|tee\s+(-a\s+)?)\s*["'']?(~|\$HOME|/home/\w+|/root|/etc)/\.?(bashrc|bash_profile|bash_login|profile|zshrc|zprofile|zshenv|shrc|kshrc|config/fish/\S+)'}
-  keys: {CommandLine|re: '(>>?|tee\s+(-a\s+)?)\s*["'']?\S*authorized_keys'}
+  rc: {CommandLine|re: '(>\s*|tee\s+(-a\s+)?)["'']?(~|\$HOME|/home/\w+|/root|/etc)/\.?(bashrc|bash_profile|bash_login|profile|zshrc|zprofile|zshenv|shrc|kshrc|config/fish/\S+)'}
+  keys: {CommandLine|re: '(>\s*|tee\s+(-a\s+)?)[^\s>]*authorized_keys'}
   python: {CommandLine|re: '(>>?|tee|cp|mv)\s.{0,300}(sitecustomize\.py|usercustomize\.py|site-packages/\S+\.pth)'}
   timer: {CommandLine|re: 'systemd-run\s.{0,300}--on-(calendar|active|boot|startup|unit)'}
   trap: {CommandLine|re: '\btrap\s+["''].{0,300}(nohup|curl|wget|\bsh\b|bash).{0,300}["'']\s+(EXIT|DEBUG|ERR|RETURN)'}

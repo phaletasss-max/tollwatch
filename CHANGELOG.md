@@ -3,6 +3,7 @@
 ## Sin publicar
 
 - **Órdenes largas:** las reglas leen hasta 32.768 caracteres, el máximo de Windows. Antes leían 1000 y alcanzaba con relleno para esquivarlas. La alerta muestra la parte que la causó.
+- Si una orden es más larga que eso, avisa `NIX-035`. El relleno en blanco ya no separa las partes de un ataque ni frena a las reglas.
 
 ## 1.2.0 (30/12/2026)
 

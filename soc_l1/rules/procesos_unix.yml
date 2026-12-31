@@ -9,7 +9,7 @@ detection:
   nc: {CommandLine|re|i: '\b(nc|ncat|netcat)(\.\w+)?\s((?!\b(nc|ncat|netcat)(\.\w+)?\s).)*(-e|-c|--exec|--sh-exec)\s'}
   fifo: {CommandLine|contains|all: [mkfifo, 'nc ', /bin/]}
   code: {CommandLine|contains|all: [socket, connect], CommandLine|re|i: 'subprocess|pty\.spawn|exec\w*\(|os\.dup2|/bin/(ba)?sh'}
-  socat: {CommandLine|re|i: 'socat\s.*exec:'}
+  socat: {CommandLine|re|i: 'socat\s((?!socat\s).)*exec:'}
   condition: 1 of them
 falsepositives: [Pruebas de seguridad y laboratorios]
 tags: [attack.execution, attack.command-and-control, attack.t1059.004, attack.t1071]
@@ -97,8 +97,8 @@ title: Borrado del historial o de registros
 id: 37dfcaad-a691-5434-8cdb-3c1afd10304a
 logsource: {category: process_creation}
 detection:
-  hist: {CommandLine|re|i: '(rm|shred|truncate|ln)\s.*\.(bash|zsh|python)_history'}
-  logs: {CommandLine|re|i: '(rm|shred|truncate)\s.*/var/log/|journalctl\s.*--vacuum-(size|time)=1'}
+  hist: {CommandLine|re|i: '(rm|shred|truncate|ln)\s((?!(rm|shred|truncate|ln)\s).)*\.(bash|zsh|python)_history'}
+  logs: {CommandLine|re|i: '(rm|shred|truncate)\s((?!(rm|shred|truncate)\s).)*/var/log/|journalctl\s((?!journalctl\s).)*--vacuum-(size|time)=1'}
   condition: 1 of them
 tags: [attack.defense-evasion, attack.t1070.002, attack.t1070.003]
 soc: {key: NIX-008, level: 12, title: "{ProcessName} borra historial o registros"}
@@ -186,3 +186,14 @@ detection:
 falsepositives: [Instalación de programas sin firmar]
 tags: [attack.defense-evasion, attack.t1562.001]
 soc: {key: NIX-016, level: 10, title: "{ParentName} desactivó la cuarentena de un archivo"}
+---
+title: Orden demasiado larga para leerla entera
+id: 6d0a3f52-7c1e-4b8f-9a55-2e8f0c4b71d3
+description: Pasa de 32.768 caracteres. Las reglas leyeron el principio y el final; en el medio podría haber algo escondido.
+logsource: {category: process_creation}
+detection:
+  sel: {Omitted|gt: 0}
+  condition: sel
+falsepositives: [Compiladores y órdenes con miles de archivos]
+tags: [attack.defense-evasion, attack.t1027]
+soc: {key: NIX-035, level: 7, title: "{ProcessName} recibió una orden demasiado larga para leerla entera, lanzada por {ParentName}"}
