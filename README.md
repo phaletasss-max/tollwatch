@@ -5,7 +5,7 @@
 TollWatch es un SOC (centro de monitoreo de seguridad) para una sola PC. Vigila conexiones, programas, archivos y registros, avisa cuando algo es
 sospechoso y lo explica en palabras simples. No necesita administrador, servidores ni cuenta.
 
-![Python 3.9 o posterior](https://img.shields.io/badge/python-3.9%2B-2068b4) ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-22713c) ![Windows, Linux, WSL](https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20WSL-probado-0b6b74)
+[![Pruebas](https://github.com/phaletasss-max/tollwatch/actions/workflows/pruebas.yml/badge.svg)](https://github.com/phaletasss-max/tollwatch/actions/workflows/pruebas.yml) ![Python 3.9 o posterior](https://img.shields.io/badge/python-3.9%2B-2068b4) ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-22713c) ![Windows, Linux, WSL](https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20WSL-probado-0b6b74)
 
 [English](README.en.md) · [Guía de uso](docs/USO.md) · [Referencia](docs/REFERENCIA.md) · [Evaluación](docs/EVALUACION.md)
 
@@ -74,7 +74,7 @@ Alertas con plazos y escalamiento, conexiones, consumo de cada programa, puertos
   que falta están en la [evaluación](docs/EVALUACION.md).
 - **No es para una empresa.** Mira un equipo; para muchos existen Wazuh, Security Onion o Elastic Security, en los que se inspira. No incluye código ni reglas de esos proyectos.
 
-Se probó en Windows 11 con y sin WSL, y en Kali. Alpine y Termux, en contenedores. En macOS, BSD y un teléfono real todavía no lo probó nadie: si lo hacés,
+Se probó en Windows 11 con y sin WSL, y en Kali. Alpine y Termux, en contenedores. En Ubuntu, Windows y macOS, GitHub lo abre y lo prueba en cada cambio. En BSD y un teléfono real todavía no lo probó nadie: si lo hacés,
 [contanos](../../issues).
 
 ## Privacidad

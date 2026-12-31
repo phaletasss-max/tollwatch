@@ -9,7 +9,7 @@ El 30/12 se sumaron el analista con IA, el cierre de alertas en grupo y mejoras 
 
 | Qué se mira | Antes | Ahora | Por qué |
 |---|---|---|---|
-| Hace lo que promete | 22 | 22 de 25 | Las cinco fuentes, el proxy y los indicadores están activos. Falta probar macOS, BSD y un teléfono real |
+| Hace lo que promete | 22 | 22 de 25 | Las cinco fuentes, el proxy y los indicadores están activos. En macOS pasa las pruebas y el simulacro en los servidores de GitHub. Falta usarlo a diario ahí, y probar BSD y un teléfono real |
 | Detección | 17 | 17 de 25 | El 17 de antes era generoso: salía de un simulacro propio. Medido con ataques de terceros reconocía 20 % en Windows y 16 % en Linux; ahora, 43 % y 36 % |
 | Ruido | 7 | 11 de 15 | Las 38 reglas nuevas dieron 3 alertas sobre 29.741 procesos de uso real. Ya no se marca a sí mismo. Las órdenes codificadas de un asistente de programación siguen avisando, juntas en una sola alerta. Falta verlo varias semanas |
 | Avisar y responder | 7 | 9 de 10 | Avisa con la página cerrada. Probado en Windows; en Linux, macOS y Android falta verlo en un equipo real |

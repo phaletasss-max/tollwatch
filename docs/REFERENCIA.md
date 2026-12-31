@@ -136,7 +136,8 @@ Cada fuente se activa sola si existe y tu usuario puede leerla.
 | HTTP/HTTPS con mitmproxy | opcional | opcional | opcional |
 
 **Qué se probó:** Windows 11 con Kali en WSL, con datos reales; Windows 11 sin WSL, con Python 3.9 y 3.13; Alpine con Python 3.9 y sin `ss` ni `bash`, y
-Termux, ambos en contenedores. macOS, BSD (con `lsof`) y un teléfono Android real están contemplados, pero nadie los probó todavía.
+Termux, ambos en contenedores. En macOS, los servidores de GitHub lo abren y corren el simulacro en cada
+cambio; falta el uso diario de una persona. BSD (con `lsof`) y un teléfono Android real están contemplados, pero nadie los probó todavía.
 
 Android 10 y posteriores no dejan ver las conexiones de otras apps sin root: ahí el SOC vigila solo Termux. En iPhone, iPad, televisores o
 consolas no se puede ejecutar; en los que tienen navegador se puede abrir el panel de otro equipo.

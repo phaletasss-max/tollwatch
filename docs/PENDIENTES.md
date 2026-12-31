@@ -5,7 +5,8 @@
 ## Hecho el 31/12/2026
 
 - Las reglas leen la orden completa y no solo los primeros 1000 caracteres: antes alcanzaba con relleno para esquivarlas. La alerta muestra la parte que la causó.
-- `tools/arranque.py`: abre TollWatch entero con datos aparte y corre el simulacro. GitHub lo hace en cada cambio, también en una Mac.
+- `tools/arranque.py`: abre TollWatch entero con datos aparte y corre el simulacro. GitHub lo hace en cada cambio.
+- GitHub Actions pasa en Ubuntu, Windows y macOS. Es la primera vez que TollWatch corre en una Mac: detectó los nueve ataques del simulacro.
 
 ## Hecho el 30/12/2026
 
@@ -60,9 +61,8 @@
 - [ ] Las reglas de consumo con varios días de uso real. Con una hora y media, 153 de 165 programas ya tenían su valor habitual y solo avisó
   `CON-006`, por un navegador que subió de 3,5 a 5,7 GB.
 - [ ] La respuesta automática en modo prueba durante varios días, antes de usar el modo real.
-- [ ] macOS, BSD y un teléfono Android en equipos reales.
+- [ ] BSD y un teléfono Android en equipos reales, y macOS en el uso diario.
 - [ ] Los avisos en Linux con escritorio, macOS y Android: están probados los textos y la orden, no la notificación en pantalla.
-- [ ] Que el flujo `pruebas.yml` pase en GitHub Actions. Hasta el 30/12/2026 nunca llegó a arrancar: con el repositorio privado, GitHub lo frenaba por facturación.
 
 ## Falta hacer
 

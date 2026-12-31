@@ -50,7 +50,7 @@ separate opt-in, and it never terminates or deletes anything on its own.
   don't need administrator rights. See the [evaluation](docs/EVALUACION.md) (Spanish).
 - **It isn't for companies.** For many machines, look at Wazuh, Security Onion or Elastic Security.
 
-Tested on Windows 11 with and without WSL, and on Kali; Alpine and Termux in containers. Nobody has tested macOS, BSD or a real phone yet.
+Tested on Windows 11 with and without WSL, and on Kali; Alpine and Termux in containers. GitHub starts and tests it on Ubuntu, Windows and macOS on every change. Nobody has tested BSD or a real phone yet.
 
 ## Privacy
 
