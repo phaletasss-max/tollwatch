@@ -50,7 +50,7 @@ title: Arranque automático agregado por comando
 id: 11b2b612-59bc-487c-a508-b7371e7aad28
 logsource: {category: process_creation, product: windows}
 detection:
-  key: {CommandLine|re|i: '(CurrentVersion\\+(Run|RunOnce|RunServices)\b|Policies\\+Explorer\\+Run\b|Winlogon\\*["'']?\s.{0,300}(Shell|Userinit|Notify)|Image File Execution Options|UserInitMprLogonScript|COR_PROFILER|Command Processor\b.{0,300}AutoRun|AppInit_DLLs|Office test\\|Outlook\\+WebView|SilentProcessExit|Active Setup\\|\\InprocServer32|Print\\+Monitors|\\+Lsa\b.{0,300}(Security Packages|Notification Packages))'}
+  key: {CommandLine|re|i: '(CurrentVersion\\+(Run|RunOnce|RunServices)\b|Policies\\+Explorer\\+Run\b|Winlogon\\*["'']?\s.{0,300}(Shell|Userinit|Notify)|Image File Execution Options|UserInitMprLogonScript|COR_PROFILER|Command Processor\b.{0,300}AutoRun|AppInit_DLLs|Office test\\|Outlook\\+WebView|SilentProcessExit|Active Setup\\|\\InprocServer32|Print\\+Monitors|\\Lsa\b.{0,300}(Security Packages|Notification Packages))'}
   write: {CommandLine|re|i: '\breg(\.exe)?"?\s+add|New-Item|Set-Item|\bsp\s'}
   condition: all of them
 falsepositives: [Instaladores que usan la consola]
@@ -219,7 +219,7 @@ title: Un programa averigua qué defensas hay
 id: e15f4f66-6820-494d-ac1c-bd82c8518091
 logsource: {category: process_creation}
 detection:
-  proc: {CommandLine|re|i: '(Get-Process|tasklist|\bps\b)[\s\S]{0,800}(\*?virus|carbonblack|cylance|falcon|crowdstrike|sentinelone|LittleSnitch|Little\\? Snitch|osqueryd|santad|CbDefense)'}
+  proc: {CommandLine|re|i: '(Get-Process|tasklist|\bps\b)((?!\bps\b)[\s\S]){0,800}(\*?virus|carbonblack|cylance|falcon|crowdstrike|sentinelone|LittleSnitch|Little\\? Snitch|osqueryd|santad|CbDefense)'}
   wmi: {CommandLine|re|i: 'AntiVirusProduct|MSAcpi_ThermalZoneTemperature|csrutil\s+status|ioreg\b.{0,300}(Manufacturer|IOPlatform)|(dmidecode|systemd-detect-virt|SPHardwareDataType)[\s\S]{0,800}(grep|virt|vmware|qemu)'}
   fw: {CommandLine|re|i: 'netsh(\.exe)?"?\s+advfirewall\s+(firewall\s+)?(show|dump)'}
   condition: 1 of them
@@ -412,7 +412,7 @@ title: Carpeta o archivo oculto en una carpeta temporal
 id: c3d22721-8ecb-4d18-a3ff-60dff3cbae4c
 logsource: {category: process_creation}
 detection:
-  hide: {CommandLine|re: '\b(mkdir|cp|mv|chmod|touch|install)\s([^;&|\n]*\s)?(/tmp|/var/tmp|/dev/shm)/\.\w(?!11-unix|CE-unix)'}
+  hide: {CommandLine|re: '\b(mkdir|cp|mv|chmod|touch|install)\s(((?!\b(mkdir|cp|mv|chmod|touch|install)\s)[^;&|\n])*\s)?(/tmp|/var/tmp|/dev/shm)/\.\w(?!11-unix|CE-unix)'}
   flag: {CommandLine|re: '\bchflags\s+(-R\s+)?hidden|SetFile\s+-a\s+V|mkdir\s.{0,300}["''].{0,300}\s["'']|mkdir\s.{0,300}\.\.\.'}
   condition: 1 of them
 falsepositives: [Programas que guardan ahí sus bloqueos]
@@ -424,7 +424,7 @@ id: f444000a-a5bb-44c4-a0e9-bb99df67c434
 logsource: {category: process_creation}
 detection:
   disk: {CommandLine|re: '\bdd\s.{0,300}of=(/dev/(sd|nvme|vd|disk)|/var/log/)|\b(mkfs\S*|wipefs|shred)\s.{0,300}(/dev/(sd|nvme|vd)|/var/log|/home)|\brm\s+(-\w+\s+)+(--no-preserve-root\s+)?(/|/home|/etc|~)\s*($|;)'}
-  log: {CommandLine|re: '(cat\s+/dev/null|:|echo\s+["'']{2})?\s*>\s*/var/(log|mail|spool/mail)/'}
+  log: {CommandLine|re: '>\s*/var/(log|mail|spool/mail)/'}
   crypt: {CommandLine|re: '\bccencrypt\b|(gpg|openssl\s+enc|7z\s+a\s+.{0,300}-p\S+)\s[\s\S]{0,800}(&&|;|\n)\s*(rm|shred)\s'}
   win: {CommandLine|re|i: '\bcipher(\.exe)?"?\s+/w|format(\.com)?"?\s+[a-z]:\s*/|Clear-Disk|Format-Volume|sdelete'}
   condition: 1 of them

@@ -2,6 +2,10 @@
 
 **Quedamos acá: 31/12/2026.** Todo lo hecho hasta esta fecha está en `main`.
 
+## Hecho el 31/12/2026
+
+- Las reglas leen la orden completa y no solo los primeros 1000 caracteres: antes alcanzaba con relleno para esquivarlas. La alerta muestra la parte que la causó.
+
 ## Hecho el 30/12/2026
 
 - **Analista IA:** Claude, GPT y Gemini, en `/ia`. Revisa, contesta y propone; en automático hace solo lo reversible. Las tres direcciones responden y rechazan una clave falsa como se espera.
@@ -62,7 +66,7 @@
 ## Falta hacer
 
 - [ ] Ejecutar los ataques de Atomic Red Team en una máquina virtual. Hoy solo se leen ([evaluación](EVALUACION.md)).
-- [ ] Las reglas ven los primeros 1000 caracteres de una orden: lo peligroso escrito más adelante no se reconoce, salvo que venga en Base64.
+- [ ] Fuera de Windows, de una orden de más de 32.768 caracteres las reglas leen el principio y el final, no el medio.
 - [ ] Muchas reglas de `tecnicas.yml` buscan dos partes a no más de unos cientos de caracteres, para no volverse lentas: separarlas con relleno las esquiva.
 - [ ] Carriles por tipo de tráfico en la carretera de verdad. Por ahora están solo en Aprender.
 - [ ] `RED-001` avisa una vez por IP: un servicio con muchas direcciones repite el aviso. No se agrupa por nombre porque lo define el dueño de la IP.

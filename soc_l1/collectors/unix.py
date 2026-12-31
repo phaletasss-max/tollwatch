@@ -344,7 +344,7 @@ class LsofCollector(UnixCollector):
                 continue
             pid = int(f[0])
             path = paths.get(pid, "").strip()
-            out[pid] = {**NO_PROC, "name": file_name(path), "path": path, "cmd": f[8][:1000], "ppid": int(f[1]),
+            out[pid] = {**NO_PROC, "name": file_name(path), "path": path, "cmd": f[8][:1000], "full": f[8], "ppid": int(f[1]),
                         "start": " ".join(f[3:8]), "owner": "usuario" if int(f[2]) == me else "admin", "elevated": f[2] == "0"}
         return out
 

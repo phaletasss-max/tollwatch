@@ -9,12 +9,26 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.9", "3.13"]
+        exclude:
+          - {os: ubuntu-latest, python: "3.9"}  # las versiones nuevas de Ubuntu ya no la ofrecen
+        include:
+          - {os: ubuntu-22.04, python: "3.9"}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -r requirements.txt
       - run: python -m soc_l1 --check-rules
-      - run: python -m unittest discover -s tests -v
+      - name: Pruebas
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -v 2>&1 | tee salida.txt
+          estado=${PIPESTATUS[0]}
+          if [ "$estado" != 0 ]; then  # qué falló, a la vista sin abrir el registro
+            detalle=$(sed -n '/^=====/,$p' salida.txt | head -c 12000)
+            detalle=${detalle//'%'/'%25'}; detalle=${detalle//$'\r'/}; detalle=${detalle//$'\n'/'%0A'}
+            echo "::error title=Pruebas que fallaron::$detalle"
+          fi
+          exit "$estado"

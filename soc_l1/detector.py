@@ -137,11 +137,24 @@ class Detector:
             return None
         return {"Count": len(q), "Interval": round(mean)}
 
+    @staticmethod
+    def _fragment(rule, ev):
+        """En una orden larga, la parte que hizo saltar la regla: si no, la alerta mostraría solo el principio, que puede ser relleno."""
+        cmd = str(ev.get("CommandLine") or "")
+        if len(cmd) <= 1000 or not rule.test or "CommandLine" not in rule.fields or rule.test({**ev, "CommandLine": cmd[:1000]}):
+            return {}
+        low, high = 1000, len(cmd)
+        while high - low > 20:
+            mid = (low + high) // 2
+            low, high = (low, mid) if rule.test({**ev, "CommandLine": cmd[:mid]}) else (mid, high)
+        return {"Fragment": cmd[max(0, high - 400):high + 200]}
+
     def _fire(self, rule, ev, ts, flow_id, http_id, level=None):
         level = level or self.policy.level(rule)
         group = rule.group or (rule.correlation and rule.correlation["by"]) or GROUPS.get(ev["_cat"], ["Provider", "EventID", "Message"])
         summary = render(SUMMARY.get(ev["_cat"], "{Message}"), ev).strip()
         prefix = f"{ev['Count']} eventos. " if rule.correlation else ""
+        ev = {**ev, **self._fragment(rule, ev)}
         evidence = {k: redact(str(v))[:1500] for k, v in ev.items() if k[0] != "_" and v not in ("", None)}
         fp = "|".join([rule.key, ev["_src"], *(redact(str(ev.get(g) or "")).lower() for g in group)])
         title = redact(render(rule.template, ev))[:300]

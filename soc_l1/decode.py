@@ -3,7 +3,7 @@ import base64
 import binascii
 import re
 
-LIMIT = 16000  # lo más largo que manda el agente de Windows
+LIMIT = 32768  # Windows no admite órdenes más largas
 # powershell -EncodedCommand XXXX        echo XXXX | base64 -d
 POWERSHELL = re.compile(r"(?:powershell|pwsh)(?:\.exe)?[\"']?\s.{0,600}?[-/–]e(?:nc?|nco|ncod\w*|c)?\s+[\"']?([A-Za-z0-9+/]{40,}={0,2})(?=[\"'\s]|$)", re.I | re.S)
 SHELL = re.compile(r"(?<![A-Za-z0-9+/=])([A-Za-z0-9+/]{16,}={0,2})[\"']?\s*\|\s*base64\s+(?:-d|-D|--decode)\b")

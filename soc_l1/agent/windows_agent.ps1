@@ -216,7 +216,7 @@ function Update-Processes([int[]]$ids) {
     }
     foreach ($p in $new) {
         $cmd = [string]$details[$p.Id].CommandLine
-        $long = ''; if ($cmd.Length -gt 1000) { if ($cmd.Length -lt 16000) { $long = $cmd }; $cmd = $cmd.Substring(0, 1000) }
+        $long = ''; if ($cmd.Length -gt 1000) { $long = $cmd; $cmd = $cmd.Substring(0, 1000) }
         $images[$p.Id] = @{ path = $p.Path; cmd = $cmd }; $whole[$p.Id] = $long
     }
     foreach ($p in $new) {

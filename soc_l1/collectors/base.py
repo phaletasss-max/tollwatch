@@ -9,6 +9,7 @@ from ..decode import decoded
 from ..net import scope_of
 from ..usage import Usage
 
+RULE_TEXT = 32768  # lo que las reglas leen de una orden: lo máximo que admite Windows. A la base van 1000 caracteres
 NO_PROC = {"name": "", "path": "", "cmd": "", "parent": "", "parent_path": "", "parent_cmd": "", "signer": "", "owner": "desconocido"}
 
 
@@ -159,15 +160,19 @@ class Tracker:
                 report = scripts.inspect(argv, p.get("cwd", ""), p.get("stdin", ""), p.get("local", Path))
             except Exception as e:  # un script armado para romper el análisis no puede ocultar el proceso: avisa PY-019
                 report = scripts.failed(argv, e)
-        found = tokens.find(p["cmd"], "línea de comandos") + p.pop("env_tokens", []) + (report["tokens"] if report else [])
-        inside = tokens.redact(decoded(p.pop("full", p["cmd"])))
+        full = p.pop("full", p["cmd"])
+        found = tokens.find(full, "línea de comandos") + p.pop("env_tokens", []) + (report["tokens"] if report else [])
+        inside = tokens.redact(decoded(full))
+        full = tokens.redact(full)
+        if len(full) > RULE_TEXT:  # solo pasa fuera de Windows: el principio y el final
+            full = f"{full[:RULE_TEXT * 3 // 4]}\n…\n{full[-RULE_TEXT // 4:]}"
         p["cmd"] = tokens.redact(p["cmd"])[:1000]  # a la base no llega ningún valor secreto
         p["parent_cmd"] = tokens.redact(p["parent_cmd"])[:1000]
         p["id"] = self.store.add_proc({**p, "src": self.src, "pid": pid, "ts": time.time(), "tokens": json.dumps(tokens.safe(found), ensure_ascii=False),
                                        "script": json.dumps(tokens.safe(report), ensure_ascii=False) if report else None})
-        ev = {**self.base("process_creation"), **process_fields(p, pid), **p.get("shown", {})}
+        ev = {**self.base("process_creation"), **process_fields(p, pid), **p.get("shown", {}), "CommandLine": full}
         if inside:  # las reglas leen también lo que venía codificado
-            ev.update(Decoded=inside, CommandLine=f"{p['cmd']}\n{inside}")
+            ev.update(Decoded=inside, CommandLine=f"{full}\n{inside}")
         self.detector.event(ev, replay=replay)
         if report:
             self.detector.event(self.script_event(p, pid, report), replay=replay)

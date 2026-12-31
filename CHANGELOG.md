@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Órdenes largas:** las reglas leen hasta 32.768 caracteres, el máximo de Windows. Antes leían 1000 y alcanzaba con relleno para esquivarlas. La alerta muestra la parte que la causó.
+
 ## 1.2.0 (30/12/2026)
 
 - **Chat para configurar TollWatch:** la IA propone cambios concretos y vos los aplicás con un clic. Lo que baja la protección se advierte y pide confirmación.
