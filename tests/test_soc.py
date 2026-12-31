@@ -566,7 +566,7 @@ class NoiseTest(Base):
             self.store.db.execute("DELETE FROM alerts")
 
     def test_el_historial_de_powershell(self):
-        for tail, wipes in (("Get-Content $h -Tail 30 2>&1", False), ("Get-Content $h 2>$null", False), *((x, True) for x in ("'' *> $h", "'' > $h", "Remove-Item $h", "Clear-Content $h", "mv $h x", "1 > $nullx", "Add-Content $h x", "[IO.File]::Delete($h)")), ("Remove-Item C:\\x\\ConsoleHost_history.txt", True)):
+        for tail, wipes in (("Get-Content $h -Tail 30 2>&1", False), ("Get-Content $h 2>$null", False), *((x, True) for x in ("'' *> $h", "'' > $h", "Remove-Item $h", "Clear-Content $h", "mv $h x", "1 > $nullx", "1 > $null$h", r"1 > $null\Users\x", "Add-Content $h x", "[IO.File]::Delete($h)")), ("Remove-Item C:\\x\\ConsoleHost_history.txt", True)):
             got = self.proc(r"C:\Program Files\PowerShell\7\pwsh.exe", "pwsh -Command $h='C:\\x\\ConsoleHost_history.txt'; " + tail)
             self.assertEqual(("PROC-085" in got, "PROC-083" in got, "PROC-025" in got), (True, wipes, False), tail)
 
@@ -792,7 +792,11 @@ class CollectorTest(Base):
             self.assertEqual((self.alerts()["PY-021"]["count"], json.loads(self.alerts()["PY-021"]["evidence"])["ProcessName"]), (1, "sh"))
             real[70] = "/usr/bin/nc"  # cambió de programa y conserva el texto del anterior
             c.scan()
-            self.assertEqual((c.procs[70]["name"], c.procs[70]["id"] != first["id"]), ("nc", True))
+            second = c.procs[70]
+            self.assertEqual((second["name"], second["id"] != first["id"]), ("nc", True))
+            real[70] = ""  # el sistema dejó de decir qué programa es
+            c.scan()
+            self.assertIsNot(c.procs[70], second)
 
     def test_agente_windows(self):
         t = self.tracker()

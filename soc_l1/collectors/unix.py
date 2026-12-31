@@ -356,7 +356,7 @@ class LsofCollector(UnixCollector):
                 p.update(path=path, name=file_name(path), raw=p["line"])  # raw: se puede saber si es una copia del padre
             old = self.procs.get(pid)
             if old and old["start"] == p["start"]:
-                if (old["path"], old["line"]) == (p["path"], p["line"]):
+                if (old["path"], old["line"], "raw" in old) == (p["path"], p["line"], "raw" in p):  # si ya no se puede confirmar, se revisa de nuevo
                     current[pid] = old
                 else:
                     p["new"] = True  # el mismo proceso cargó otro programa
