@@ -106,6 +106,11 @@ class UnixCollector(Collector):
         self.limit = ""
         self.tracker.snapshot(conns, listens, self.proc)
 
+    def console(self, p, pid, local, remote):
+        p["wired"] = True
+        self.tracker.detector.event({**self.tracker.base("process_behavior"), **process_fields(p, pid), "Behavior": "consola_en_red", "LocalIp": local[0],
+                                     "LocalPort": local[1], "RemoteIp": remote[0], "RemotePort": remote[1], "Remote": remote[0], "Origin": p.get("origin", "")})
+
     def proc(self, pid):
         if pid < 0:  # socket de otro usuario: -1 - uid
             return {**NO_PROC, "owner": "usuario" if -1 - pid == os.getuid() else "sistema"}
@@ -148,11 +153,7 @@ class LinuxCollector(UnixCollector):
             links.update({f[9]: (f[1], f[2]) for f in map(str.split, rows) if len(f) > 9})
         for pid, inode in suspects.items():
             if inode in links:  # los sockets internos (journald, etc.) no figuran
-                p = self.procs[pid]
-                p["wired"] = True
-                (lip, lport), (rip, rport) = map(self.address, links[inode])
-                self.tracker.detector.event({**self.tracker.base("process_behavior"), **process_fields(p, pid), "Behavior": "consola_en_red", "LocalIp": lip,
-                                             "LocalPort": lport, "RemoteIp": rip, "RemotePort": rport, "Remote": rip, "Origin": p.get("origin", "")})
+                self.console(self.procs[pid], pid, *map(self.address, links[inode]))
 
     @staticmethod
     def address(text):
@@ -330,7 +331,18 @@ class LinuxCollector(UnixCollector):
 
 class LsofCollector(UnixCollector):
     def processes(self):
-        return self.parse_ps(run("ps", "-axo", "pid=,ppid=,uid=,lstart=,command=", "-ww"), run("ps", "-axo", "pid=,comm=", "-ww"), os.getuid())
+        return self.known(self.parse_ps(run("ps", "-axo", "pid=,ppid=,uid=,lstart=,command=", "-ww"), run("ps", "-axo", "pid=,comm=", "-ww"), os.getuid()))
+
+    def known(self, current):
+        """El que ya se había visto conserva su ficha: quién lo abrió, su número en la base y si ya avisó."""
+        for pid, p in current.items():
+            old = self.procs.get(pid)
+            if old and old["start"] == p["start"]:
+                if (old["path"], old["raw"]) == (p["path"], p["raw"]):
+                    current[pid] = old
+                else:
+                    p["new"] = True  # el mismo proceso cargó otro programa
+        return current
 
     @staticmethod
     def parse_ps(full, names, me):
@@ -345,7 +357,7 @@ class LsofCollector(UnixCollector):
                 continue
             pid = int(f[0])
             path = paths.get(pid, "").strip()
-            out[pid] = {**NO_PROC, "name": file_name(path), "path": path, "cmd": f[8][:1000], "full": f[8], "ppid": int(f[1]),
+            out[pid] = {**NO_PROC, "name": file_name(path), "path": path, "cmd": f[8][:1000], "full": f[8], "raw": f[8], "ppid": int(f[1]),
                         "start": " ".join(f[3:8]), "owner": "usuario" if int(f[2]) == me else "admin", "elevated": f[2] == "0"}
         return out
 
@@ -371,7 +383,23 @@ class LsofCollector(UnixCollector):
         return rows
 
     def sockets(self):
-        return self.parse_lsof(run("lsof", "-nP", "-iTCP", "-iUDP", "-FpPnT", ok=(0, 1)))
+        text = run("lsof", "-nP", "-iTCP", "-iUDP", "-FpfPnT", ok=(0, 1))
+        for pid, (local, remote) in self.wired(text).items():
+            p = self.procs.get(pid)
+            if p and pid not in self.tracker.own_pids and not p.get("wired") and CONSOLES.match(p["name"]):
+                self.console(p, pid, local, remote)
+        return self.parse_lsof(text)
+
+    @classmethod
+    def wired(cls, text):
+        """Procesos con la entrada (0) y la salida (1) en una misma conexión TCP."""
+        ends = {}
+        for m in re.finditer(r"^p(\d+)\n((?:[^p\n].*\n?)*)", text, re.M):
+            for f in re.finditer(r"^f([01])\D?\n((?:[^f\n].*\n?)*)", m[2], re.M):
+                conns = cls.parse_lsof(f"p{m[1]}\nf{f[1]}\n{f[2]}")[0]
+                if conns and conns[0][0] == "tcp":
+                    ends.setdefault(int(m[1]), {})[f[1]] = (conns[0][1:3], conns[0][3:5])
+        return {pid: e["0"] for pid, e in ends.items() if len(e) == 2 and e["0"] == e["1"]}
 
     @staticmethod
     def parse_lsof(text):

@@ -406,7 +406,7 @@ soc: {key: PROC-051, level: 11, title: "Script de PowerShell que descarga y ejec
 ---
 title: Acceso al historial de PowerShell
 id: 0c8f1d3e-52b7-4a6d-8e19-b7d6a2c95f40
-description: Guarda las órdenes escritas a mano, a veces con contraseñas. La orden puede leerlo o borrarlo; si se ve que lo borra, avisa también PROC-083.
+description: Guarda las órdenes escritas a mano, a veces con contraseñas. La orden puede leerlo o borrarlo; si parece que lo modifica, avisa también PROC-083.
 logsource: {category: process_creation, product: windows}
 detection:
   read: {CommandLine|contains: ConsoleHost_history}

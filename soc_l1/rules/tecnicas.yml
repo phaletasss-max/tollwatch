@@ -284,9 +284,11 @@ id: 64add393-5d39-47e1-927f-a14563c33008
 logsource: {category: process_creation, product: windows}
 detection:
   hist: {CommandLine|re|i: '(Remove-Item|\brm\b|\bdel\b|Clear-Content)\b.{0,300}(HistorySavePath|ConsoleHost_history)|Clear-History'}
-  condition: hist
+  file: {CommandLine|re|i: 'HistorySavePath|ConsoleHost_history'}
+  write: {CommandLine|re|i: '\b((Remove|Clear|Move|Rename|New|Copy|Set)-Item|(Clear|Set)-Content|Out-File|Tee-Object|ri|rm|rmdir|del|erase|cli|clc|mv|mi|move|ren|rni|cp|cpi|copy|ni|sc|WriteAll\w+|Delete|Create|SetLength|Truncate)\b|>(?!&)\s*(?!\$null|&)[^\s>]'}  # en cualquier orden, aunque la ruta esté en una variable
+  condition: hist or (file and write)
 tags: [attack.defense-evasion, attack.t1070.003]
-soc: {key: PROC-083, level: 11, title: "{ProcessName} borra el historial de órdenes"}
+soc: {key: PROC-083, level: 13, title: "{ProcessName} borra o modifica el historial de órdenes"}
 ---
 title: Herramienta de ataque o de robo conocida
 id: 75d8fa15-5a67-4a46-aee0-90d9eb376d90

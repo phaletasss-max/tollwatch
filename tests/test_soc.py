@@ -566,7 +566,7 @@ class NoiseTest(Base):
             self.store.db.execute("DELETE FROM alerts")
 
     def test_el_historial_de_powershell(self):
-        for tail, wipes in (("Get-Content $h -Tail 30 2>&1", False), ("'' *> $h", False), ("Remove-Item C:\\x\\ConsoleHost_history.txt", True)):
+        for tail, wipes in (("Get-Content $h -Tail 30 2>&1", False), ("Get-Content $h 2>$null", False), *((x, True) for x in ("'' *> $h", "'' > $h", "Remove-Item $h", "Clear-Content $h", "mv $h x", "[IO.File]::Delete($h)")), ("Remove-Item C:\\x\\ConsoleHost_history.txt", True)):
             got = self.proc(r"C:\Program Files\PowerShell\7\pwsh.exe", "pwsh -Command $h='C:\\x\\ConsoleHost_history.txt'; " + tail)
             self.assertEqual(("PROC-085" in got, "PROC-083" in got, "PROC-025" in got), (True, wipes, False), tail)
 
@@ -772,6 +772,26 @@ class CollectorTest(Base):
         procs = LsofCollector.parse_ps("  501   1  502 Tue Dec 23 10:00:00 2026 /Applications/My App.app/x --flag\n 9 1 0 Tue Dec 23 10:00:00 2026 /sbin/launchd\n",
                                       "  501 /Applications/My App.app/x\n    9 /sbin/launchd\n", 502)
         self.assertEqual((list(procs), procs[501]["name"], procs[501]["cmd"]), ([501], "x", "/Applications/My App.app/x --flag"))
+
+    def test_macos_consola_en_red_y_procesos_que_siguen(self):
+        end = lambda fd, port=4242: f"f{fd}\nPTCP\nn10.0.0.2:5000->203.0.113.9:{port}\nTST=ESTABLISHED\n"
+        text = "p70\n" + end(0) + end(1) + "p71\n" + end(0) + end(1, 9) + "p72\n" + end(3) + "p73\n" + end(0) + end(1)
+        self.assertEqual(LsofCollector.wired(text), {pid: (("10.0.0.2", 5000), ("203.0.113.9", 4242)) for pid in (70, 73)})
+        c = LsofCollector("macOS", self.tracker("macos"), {"interval": 2})
+        ps = lambda cmd="/bin/sh -i": (" 1 0 501 Tue Dec 23 10:00:00 2026 /sbin/launchd\n 70 1 501 Tue Dec 23 10:00:00 2026 " + cmd + "\n 73 1 501 Tue Dec 23 10:00:00 2026 /x/Navegador\n", f"1 /sbin/launchd\n70 {cmd.split()[0]}\n73 /x/Navegador\n")
+        out = ps()
+        with unittest.mock.patch("soc_l1.collectors.unix.run", side_effect=lambda *a, **k: text if a[0] == "lsof" else out["comm=" in a[2]]), unittest.mock.patch("os.getuid", return_value=501, create=True):
+            c.scan()
+            first = c.procs[70]
+            c.sockets()
+            c.scan()
+            self.assertIs(c.procs[70], first)  # conserva quién lo abrió
+            self.assertTrue(first["id"] and first["parent"])
+            c.sockets()
+            self.assertEqual((self.alerts()["PY-021"]["count"], json.loads(self.alerts()["PY-021"]["evidence"])["ProcessName"]), (1, "sh"))
+            out = ps("/usr/bin/nc -l 9")
+            c.scan()
+            self.assertEqual((c.procs[70]["name"], c.procs[70]["id"] != first["id"]), ("nc", True))
 
     def test_agente_windows(self):
         t = self.tracker()
