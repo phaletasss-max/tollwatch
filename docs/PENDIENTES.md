@@ -1,6 +1,6 @@
 # Pendientes
 
-**Quedamos acá: 30/12/2026.** Todo lo hecho hasta esta fecha está en `main`.
+**Quedamos acá: 31/12/2026.** Todo lo hecho hasta esta fecha está en `main`.
 
 ## Hecho el 30/12/2026
 
@@ -57,7 +57,7 @@
 - [ ] La respuesta automática en modo prueba durante varios días, antes de usar el modo real.
 - [ ] macOS, BSD y un teléfono Android en equipos reales.
 - [ ] Los avisos en Linux con escritorio, macOS y Android: están probados los textos y la orden, no la notificación en pantalla.
-- [ ] Que el flujo `pruebas.yml` pase en GitHub Actions: se ve en la pestaña Actions del repositorio.
+- [ ] Que el flujo `pruebas.yml` pase en GitHub Actions. Hasta el 30/12/2026 nunca llegó a arrancar: con el repositorio privado, GitHub lo frenaba por facturación.
 
 ## Falta hacer
 
@@ -65,7 +65,6 @@
 - [ ] Las reglas ven los primeros 1000 caracteres de una orden: lo peligroso escrito más adelante no se reconoce, salvo que venga en Base64.
 - [ ] Muchas reglas de `tecnicas.yml` buscan dos partes a no más de unos cientos de caracteres, para no volverse lentas: separarlas con relleno las esquiva.
 - [ ] Carriles por tipo de tráfico en la carretera de verdad. Por ahora están solo en Aprender.
-  Por eso no están entre las reglas que cortan solas.
 - [ ] `RED-001` avisa una vez por IP: un servicio con muchas direcciones repite el aviso. No se agrupa por nombre porque lo define el dueño de la IP.
 - [ ] Consumo: lectura y escritura en disco en macOS y BSD.
 - [ ] Consumo: guardar el gráfico de la última hora al reiniciar. Hoy se conserva solo lo habitual de cada programa.
