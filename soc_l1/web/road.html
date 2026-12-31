@@ -8,18 +8,25 @@
 <link rel="stylesheet" href="/road.css">
 </head>
 <body class="road">
-<header>
-  <h1 class="brand">TollWatch <span>carretera</span></h1>
+<header class="site">
+  <strong class="brand">TollWatch</strong>
+  <nav aria-label="Pantallas">
+    <a href="/carretera" aria-current="page">Carretera</a>
+    <a href="/panel">Panel</a>
+    <a href="/ia">Analista IA</a>
+    <a href="/aprender">Aprender</a>
+    <a href="/config">Configurar</a>
+  </nav>
   <div id="sources"></div>
-  <button id="mode">Ver red neuronal</button>
-  <button id="pause" aria-pressed="false">Pausar</button>
-  <button id="sky" title="Hora real, siempre de día o siempre de noche">Cielo: hora real</button>
-  <button id="theme">Tema claro</button>
-  <a class="btn" href="/ia">Analista IA</a>
-  <a class="btn" href="/aprender">Aprender</a>
-  <a class="btn" href="/config">Configurar</a>
-  <a class="btn" id="to-panel" href="/">Panel completo</a>
+  <button id="theme" class="quiet">Tema claro</button>
 </header>
+<div class="sub" role="region" aria-label="Vista">
+  <h1>Quién entra y quién sale de tu equipo</h1>
+  <span class="grow"></span>
+  <button id="mode">Ver red neuronal</button>
+  <button id="pause" class="quiet" aria-pressed="false">Pausar</button>
+  <button id="sky" class="quiet" title="Hora real, siempre de día o siempre de noche">Cielo: hora real</button>
+</div>
 <main class="whole">
 <div id="stage">
   <canvas id="road" role="img" aria-label="Carretera animada: cada vehículo es un movimiento de red o del equipo. El registro de abajo tiene la misma información en texto."></canvas>

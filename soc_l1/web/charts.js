@@ -114,7 +114,7 @@ function lines(w, h, buckets, series, fmt, { ref, max } = {}) {
 
 /** Medidor semicircular por tramos. bands: [[desde, hasta, clase]] */
 function gauge(w, value, bands, max) {
-  const r = w / 2 - 14, cx = w / 2, cy = w / 2, h = w / 2 + 14;
+  const r = w / 2 - 14, cx = w / 2, cy = w / 2, h = w / 2 + 28;
   const pt = (v, rad) => { const a = Math.PI * (1 - v / max); return [cx + rad * Math.cos(a), cy - rad * Math.sin(a)]; };
   const root = svg('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, 'aria-hidden': 'true' });
   const gap = max * .006;

@@ -22,10 +22,10 @@ const slaCell = a => {
   return left < 0 ? el('span', { class: 'bad' }, '⚠ vencida ' + dur(-left)) : 'quedan ' + dur(left);
 };
 /** Escala 0-15 en miniatura para la tabla. */
-const levelMeter = (level, sev) => {
+const levelMeter = (level, sev, named) => {
   const g = svg('svg', { width: 78, height: 10, viewBox: '0 0 78 10', 'aria-hidden': 'true' });
   for (let i = 1; i <= 15; i++) g.append(svg('rect', { x: (i - 1) * 5.2, y: 0, width: 3.6, height: 10, rx: 1, class: i <= level ? 'f-' + sev : 'track' }));
-  return el('span', { class: 'level' }, g, el('b', {}, level));
+  return el('span', { class: 'level' }, g, el('b', {}, level), named ? SEV[sev] : '');
 };
 /** Escala completa con tramos y marcador, para el detalle. */
 function levelScale(level, w = 400) {
@@ -61,6 +61,14 @@ function riskCard(open) {
       el('div', { class: 'hero' }, el('strong', {}, score), el('span', {}, el('i', { class: 'key f-' + band[2] }), band[3]))),
     el('p', {}, worst ? `Según ${open.length} alertas abiertas. La más alta es de nivel ${worst.level}.` : 'Sin alertas abiertas.'));
 }
+/** Lo primero que se lee: si hay algo que hacer y por dónde empezar. */
+function nowCard(open) {
+  const first = [...open].sort((a, b) => (b.status === 'nueva') - (a.status === 'nueva') || b.level - a.level || b.last - a.last)[0], rest = open.length - 1;
+  if (!first) return el('section', { class: 'now calm' }, el('div', {}, el('h2', {}, 'Todo tranquilo'), el('p', {}, 'No hay alertas abiertas. TollWatch sigue vigilando y avisa si aparece algo.')));
+  return el('section', { class: 'now ' + first.sev }, el('div', {}, el('h2', {}, `Empezá por acá: ${first.title}`),
+    el('p', {}, badge(first.sev), ` Nivel ${first.level} de 15 en ${first.src}. `, rest ? `Después ${rest === 1 ? 'queda 1 más' : `quedan ${rest} más`}.` : 'Es la única abierta.')),
+  el('div', { class: 'row' }, el('button', { class: 'main', onclick: () => { goTo('alerts', 'abierta:si'); select(first.id); } }, 'Revisar esta alerta'), rest ? el('button', { onclick: () => goTo('alerts', 'abierta:si') }, 'Ver todas') : null));
+}
 function tiles(open) {
   const late = open.filter(a => slaLeft(a) < 0).length, sum = k => stats ? stats.buckets.reduce((s, b) => s + b[k], 0) : 0;
   const tile = (name, value, note, cls, click) => el(click ? 'button' : 'div', { class: 'card tile', onclick: click || (() => {}) },
@@ -71,11 +79,11 @@ function tiles(open) {
     tile('Fuera de plazo', late, late ? '⚠ requieren atención' : '✓ todo en plazo', late ? 'bad' : 'good', () => goTo('alerts', 'vencida:si')),
     tile('Conexiones entrantes', sum('in').toLocaleString('es'), RANGES[range].toLowerCase(), '', () => goTo('flows', 'dir:in')),
     tile('Conexiones salientes', sum('out').toLocaleString('es'), `${active} activas ahora`, '', () => goTo('flows', 'dir:out')),
-    tile('Tiempo de atención', span(stats?.mtta), 'promedio (MTTA)', ''),
-    tile('Tiempo de cierre', span(stats?.mttr), 'promedio (MTTR)', ''));
+    tile('Tiempo de atención', span(stats?.mtta), 'promedio hasta mirarla (MTTA)', ''),
+    tile('Tiempo de cierre', span(stats?.mttr), 'promedio hasta cerrarla (MTTR)', ''));
 }
 function tierCard(open) {
-  return el('section', { class: 'card tiers' }, el('h2', {}, 'Escalamiento'), el('p', {}, 'Alertas abiertas por nivel de soporte'),
+  return el('section', { class: 'card tiers' }, el('h2', {}, 'Escalamiento'), el('p', {}, 'N1 revisa, N2 investiga y N3 responde'),
     el('div', { class: 'steps' }, ...Object.entries(TIERS).map(([t, [code, name]]) => {
       const list = open.filter(a => a.tier === +t);
       return el('button', { onclick: () => goTo('alerts', `abierta:si tier:${t}`) }, el('b', {}, code), el('span', {}, name), el('strong', {}, list.length),
@@ -141,7 +149,7 @@ function renderPanel(force) {
       () => table(['Hora', 'Salientes', 'Entrantes'], stats.buckets.filter(b => b.in || b.out).map(b => [fmt(b.t, true), b.out, b.in])), legend(dirs.map(s => [s[1], s[2]]))),
   ];
   const y = box.scrollTop;
-  box.replaceChildren(el('div', { class: 'top' }, riskCard(open), tiles(open), tierCard(open)), el('div', { class: 'cards' }, ...cards, mitreCard(open)));
+  box.replaceChildren(nowCard(open), el('div', { class: 'top' }, riskCard(open), tiles(open), tierCard(open)), el('div', { class: 'cards' }, ...cards, mitreCard(open)));
   cards.forEach(c => c.draw());
   box.scrollTop = y;
 }

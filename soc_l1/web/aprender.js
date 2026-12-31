@@ -119,14 +119,14 @@ function frame(now) {
   o.textBaseline = 'middle'; o.textAlign = 'left';
   LANES.forEach((name, i) => {
     o.fillStyle = css('--panel'); o.fillRect(left, top + i * lane + 2, right - left, lane - 4);
-    o.fillStyle = dim; o.font = '12px "Segoe UI", system-ui, sans-serif'; o.fillText(name, left + 10, top + i * lane + 14);
+    o.fillStyle = dim; o.font = '14px Overpass,"Segoe UI", system-ui, sans-serif'; o.fillText(name, left + 10, top + i * lane + 14);
     o.strokeStyle = line; o.setLineDash([14, 12]); o.beginPath(); o.moveTo(left, top + i * lane); o.lineTo(right, top + i * lane); o.stroke(); o.setLineDash([]);
   });
   // casa y ciudad
   const mid = H / 2, w = small ? 30 : 56;
   o.fillStyle = css('--accent'); o.fillRect(left / 2 - w / 2, mid - 14, w, 40); o.beginPath(); o.moveTo(left / 2 - w / 2 - 7, mid - 14); o.lineTo(left / 2, mid - 44); o.lineTo(left / 2 + w / 2 + 7, mid - 14); o.fill();
   o.fillStyle = dim; for (const [dx, h] of [[-.5, 60], [-.16, 96], [.2, 74]]) o.fillRect(right + left / 2 + dx * w, mid + 26 - h, w * .3, h);
-  o.textAlign = 'center'; o.fillStyle = text; if (small) o.font = '10px "Segoe UI", system-ui, sans-serif'; o.fillText('Tu equipo', left / 2, mid + 44); o.fillText('Internet', right + left / 2, mid + 44);
+  o.textAlign = 'center'; o.fillStyle = text; if (small) o.font = '12px Overpass,"Segoe UI", system-ui, sans-serif'; o.fillText('Tu equipo', left / 2, mid + 44); o.fillText('Internet', right + left / 2, mid + 44);
   const flow = [[0, 1, 1.9, '', ''], [3, 1, 2.7, '', ''], [1, -1, 3.7, '', ''], ...(step || asking() ? L.go : L.go.filter(g => !g[4]))];
   flow.forEach(([ln, dir, every, label, sev], i) => {
     next[i] ??= clock + i * .4;
@@ -142,7 +142,7 @@ function frame(now) {
     o.globalAlpha = Math.min(1, c.x * 14, (1 - c.x) * 14);
     o.fillStyle = color; o.beginPath(); o.roundRect(x - len / 2, y - 8, len, 14, 4); o.fill(); o.beginPath(); o.roundRect(x - 9, y - 15, 18, 9, 3); o.fill();
     o.fillStyle = '#20282c'; for (const wx of [-10, 10]) { o.beginPath(); o.arc(x + wx, y + 7, 4, 0, 7); o.fill(); }
-    if (c.label && !shown.some(s => s[0] === c.ln && Math.abs(s[1] - x) < 90)) { shown.push([c.ln, x]); o.font = '600 12px "Segoe UI", system-ui, sans-serif'; const tw = o.measureText(c.label).width + 12; o.fillStyle = color; o.beginPath(); o.roundRect(x - tw / 2, y - 36, tw, 17, 4); o.fill(); o.fillStyle = c.sev === 'media' ? '#1b2529' : '#fff'; o.fillText(c.label, x, y - 27); }
+    if (c.label && !shown.some(s => s[0] === c.ln && Math.abs(s[1] - x) < 90)) { shown.push([c.ln, x]); o.font = '600 13px Overpass,"Segoe UI", system-ui, sans-serif'; const tw = o.measureText(c.label).width + 12; o.fillStyle = color; o.beginPath(); o.roundRect(x - tw / 2, y - 36, tw, 17, 4); o.fill(); o.fillStyle = c.sev === 'media' ? '#1b2529' : '#fff'; o.fillText(c.label, x, y - 27); }
     o.globalAlpha = 1;
   }
   const c2 = $('claude'), g = c2.getContext('2d'), s = 190;

@@ -36,14 +36,14 @@ const age = f => dur((f.end || Date.now() / 1000) - f.start);
 
 const VIEWS = {
   alerts: {
-    main: 2,
+    main: 1,
     empty: 'No hay alertas con este filtro. Las nuevas aparecen acá solas.',
     hint: 'Filtrar: nivel:>=12  sev:alta  tier:2  rule:IN  vencida:si  !chrome',
     chips: [['Abiertas', 'abierta:si'], ['Nivel 12 o más', 'abierta:si nivel:>=12'], ['Fuera de plazo', 'vencida:si'], ['Escaladas', 'abierta:si tier:>=2'], ['Red', 'abierta:si rule:RED'], ['Procesos', 'abierta:si rule:/PROC|NIX/'], ['Persistencia', 'abierta:si rule:PERS'], ['Accesos', 'abierta:si rule:AUTH'], ['Falsos positivos', 'status:falso_positivo']],
     cols: [
-      ['Nivel', a => levelMeter(a.level, a.sev)], ['Severidad', a => badge(a.sev)], ['Alerta', a => a.title], ['Equipo', a => a.src],
-      ['Soporte', a => 'N' + a.tier], ['Plazo', a => slaCell(a)],
-      ['Estado', a => STATUS[a.status]], ['Veces', a => a.count, 'num'], ['Última', a => time(a.last)]],
+      ['Gravedad', a => levelMeter(a.level, a.sev, true)], ['Alerta', a => a.title], ['Equipo', a => a.src],
+      ['Soporte', a => 'N' + a.tier, 'extra'], ['Plazo', a => slaCell(a)],
+      ['Estado', a => STATUS[a.status]], ['Veces', a => a.count, 'num extra'], ['Última', a => time(a.last)]],
     sort: (a, b) => isOpen(b) - isOpen(a) || b.level - a.level || b.last - a.last,
     keys: { abierta: a => isOpen(a) ? 'si' : 'no', nivel: a => a.level, vencida: a => slaLeft(a) < 0 && isOpen(a) ? 'si' : 'no' },
   },
@@ -162,13 +162,7 @@ function renderHeader() {
   document.title = (open.length ? `(${open.length}) ` : '') + 'TollWatch';
   for (const b of document.querySelectorAll('nav button')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
 }
-function renderSources(offline) {
-  if (offline) return $('sources').replaceChildren(el('i', { class: 'bad' }, 'Sin conexión con el SOC'));
-  const bad = s => !s.ok || (s.every && s.last && Date.now() / 1000 - s.last > 30 + 2 * s.every);
-  const one = s => el('span', { title: s.msg }, s.name + ' ', el('i', { class: s.off ? '' : bad(s) ? 'bad' : s.limited ? 'media' : 'good' }, s.ok && bad(s) ? 'sin datos' : s.msg.slice(0, 70)));
-  $('sources').replaceChildren(...status.sources.map(one), one(status.proxy),
-    el('span', {}, status.iocs.toLocaleString('es') + ' indicadores'));
-}
+const renderSources = offline => offline ? watchLost($('sources')) : watchStatus($('sources'), status);
 function renderBar() {
   const v = VIEWS[tab], panel = tab === 'panel';
   $('panel').hidden = !panel;
@@ -229,7 +223,7 @@ function alertDetail(r) {
   const note = el('textarea', { id: 'note', 'aria-label': 'Notas', placeholder: 'Qué revisaste y qué decidiste' });
   note.value = r.note;
   const ev = extra && extra.id === r.id ? extra : {};
-  const decisions = ['en_curso', 'falso_positivo', 'cerrada'].map(k => [k, STATUS[k]]).map(([k, name]) => el('button', {
+  const decisions = [['en_curso', 'La estoy revisando'], ['falso_positivo', 'Es una falsa alarma'], ['cerrada', 'Resuelta, cerrar']].map(([k, name]) => el('button', {
     'aria-pressed': r.status === k, title: k === 'falso_positivo' ? 'Silencia esta misma alerta en el futuro' : null,
     onclick: () => triage(r, k, note.value),
   }, name));
@@ -243,15 +237,15 @@ function alertDetail(r) {
     `Se cierran esta y ${alike === 1 ? 'otra' : `otras ${alike}`}. Si vuelve a pasar, avisa de nuevo.`, el('button', { onclick: () => triage(r, 'cerrada', note.value, undefined, same) }, 'Sí, cerrarlas'), el('button', { onclick: () => select(r.id) }, 'Cancelar')) },
     `Cerrar también ${alike === 1 ? 'la otra' : `las otras ${alike}`} de esta regla`));
   const event = ev.flow || ev.http ? [] : [el('h3', {}, 'Evidencia: último evento'), dl(Object.entries(JSON.parse(r.evidence || '{}')).map(([k, v]) => [k, v, 'mono']))];
-  return [el('h2', {}, r.title), el('p', {}, r.detail), r.description ? el('p', { class: 'dim' }, r.description) : null, levelScale(r.level),
-    dl([['Severidad', badge(r.sev)], ['Nivel', `${r.level} de 15`], ['Estado', STATUS[r.status]], ['Plazo', slaCell(r)], ['Regla', el('button', { class: 'mini', onclick: () => { selected.rules = r.rule; goTo('rules', ''); } }, r.rule)], ['Equipo', r.src], ['MITRE', r.mitre],
-      ['Primera vez', time(r.first)], ['Última vez', time(r.last)], ['Repeticiones', r.count]]),
-    askAnalyst(r.id),
+  const part = (title, ...kids) => el('section', { class: 'part' }, el('h3', {}, title), ...kids.filter(Boolean));
+  // Primero qué pasó y qué hacer; los datos técnicos, al final.
+  return [el('p', { class: 'grade' }, badge(r.sev), ` Nivel ${r.level} de 15. ${STATUS[r.status]}.`), el('h2', {}, r.title), el('p', {}, r.detail), r.description ? el('p', { class: 'dim' }, r.description) : null, levelScale(r.level),
+    part('Qué revisar', el('ol', {}, ...JSON.parse(r.playbook).map(s => el('li', {}, s))), askAnalyst(r.id)),
+    part('Qué decidiste', note, el('div', { class: 'row' }, ...decisions), closeAll),
     responseBox('alerts', r.id),
-    el('h3', {}, 'Qué revisar'), el('ol', {}, ...JSON.parse(r.playbook).map(s => el('li', {}, s))),
-    el('h3', {}, 'Escalamiento'), stepper,
-    el('h3', {}, 'Decisión'), note,
-    el('div', { class: 'row' }, ...decisions, el('button', { onclick: () => ticket({ ...r, note: note.value }, ev) }, 'Exportar ticket')), closeAll,
+    part('Pasarla a otro nivel de soporte', stepper),
+    part('Datos de la alerta', dl([['Plazo', slaCell(r)], ['Regla', el('button', { class: 'mini', onclick: () => { selected.rules = r.rule; goTo('rules', ''); } }, r.rule)], ['Equipo', r.src], ['MITRE', r.mitre],
+      ['Primera vez', time(r.first)], ['Última vez', time(r.last)], ['Repeticiones', r.count]]), el('button', { class: 'mini', onclick: () => ticket({ ...r, note: note.value }, ev) }, 'Exportar ticket')),
     ...(ev.file ? forensicNodes(ev.file) : []),
     ...flowEvidence(ev.flow), ...httpEvidence(ev.http), ...event,
     ...(ev.history ? [el('h3', {}, 'Historial'), el('ul', { class: 'history' }, ...ev.history.map(h => el('li', {}, el('time', {}, time(h.ts)), h.action)))] : [])];
@@ -292,7 +286,7 @@ async function toggleRule(rule) {
 function renderDetail() {
   const r = current(), d = $('detail');
   d.hidden = !r;
-  if (r) d.replaceChildren(el('button', { class: 'close', onclick: () => history.state?.detail ? history.back() : select(null) }, 'Cerrar'), ...DETAIL[tab](r).filter(Boolean));
+  if (r) d.replaceChildren(el('button', { class: 'close', onclick: () => history.state?.detail ? history.back() : select(null) }, 'Cerrar ficha'), ...DETAIL[tab](r).filter(Boolean));
 }
 const getRow = (table, id) => fetch(`/api/${table}?id=${id}`).then(r => r.ok ? r.json() : null).catch(() => null);
 async function select(id) {
@@ -338,7 +332,7 @@ async function poll() {
       }
       const asked = location.hash.match(/^#alerta=(\d+)$/);  // enlace desde la carretera
       if (asked) {
-        history.replaceState(null, '', '/');
+        history.replaceState(null, '', location.pathname);
         goTo('alerts', '');
         select(+asked[1]);
       }

@@ -42,7 +42,7 @@ def data_dir():
 
 
 DATA = data_dir()
-STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+STATIC = {"/": ("index.html", "text/html"), "/panel": ("index.html", "text/html"), "/overpass.woff2": ("overpass.woff2", "font/woff2"), "/app.js": ("app.js", "text/javascript"),
           "/charts.js": ("charts.js", "text/javascript"), "/panel.js": ("panel.js", "text/javascript"), "/usage.js": ("usage.js", "text/javascript"),
           "/carretera": ("road.html", "text/html"), "/road.js": ("road.js", "text/javascript"), "/road.css": ("road.css", "text/css"),
           "/forensics.js": ("forensics.js", "text/javascript"), "/config": ("config.html", "text/html"),
@@ -51,7 +51,7 @@ STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/aprender": ("aprender.html", "text/html"), "/aprender.js": ("aprender.js", "text/javascript"), "/aprender.css": ("aprender.css", "text/css"),
           "/claude.js": ("claude.js", "text/javascript"), "/session.js": ("session.js", "text/javascript"),
           "/ia": ("ia.html", "text/html"), "/ia.js": ("ia.js", "text/javascript"), "/ia.css": ("ia.css", "text/css")}
-PUBLIC = {"/login": ("login.html", "text/html"), "/login.js": ("login.js", "text/javascript"), "/style.css": STATIC["/style.css"]}
+PUBLIC = {"/login": ("login.html", "text/html"), "/login.js": ("login.js", "text/javascript"), "/style.css": STATIC["/style.css"], "/overpass.woff2": STATIC["/overpass.woff2"]}
 SLA_MINUTES = {"critica": 15, "alta": 60, "media": 480, "baja": 1440}
 FEEDS = {"feodo": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
          "spamhaus-drop": "https://www.spamhaus.org/drop/drop.txt",

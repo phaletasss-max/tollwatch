@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- **Más fácil de leer:** letra más grande y clara (Overpass, la de los carteles de ruta, incluida en el programa), más contraste y botones que muestran cuál es el paso principal.
+- **El mismo menú en todas las pantallas**, separado de las herramientas. En el teléfono queda abajo.
+- El panel empieza por **la alerta que conviene revisar primero**, y la ficha de cada alerta pone arriba qué revisar y qué decidir.
 - **Órdenes largas:** las reglas leen hasta 32.768 caracteres, el máximo de Windows. Antes leían 1000 y alcanzaba con relleno para esquivarlas. La alerta muestra la parte que la causó.
 - Si una orden es más larga que eso, avisa `NIX-035`. El relleno en blanco ya no separa las partes de un ataque ni frena a las reglas.
 - Una orden que toca el historial de PowerShell avisa aparte (`PROC-085`), sin afirmar que lo borra.

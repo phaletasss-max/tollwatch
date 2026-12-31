@@ -7,10 +7,22 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header>
-  <h1 class="brand">TollWatch <span>panel</span></h1>
-  <nav id="tabs">
-    <button data-tab="panel">Panel</button>
+<header class="site">
+  <strong class="brand">TollWatch</strong>
+  <nav aria-label="Pantallas">
+    <a href="/carretera">Carretera</a>
+    <a href="/panel" aria-current="page">Panel</a>
+    <a href="/ia">Analista IA</a>
+    <a href="/aprender">Aprender</a>
+    <a href="/config">Configurar</a>
+  </nav>
+  <div id="sources"></div>
+  <button id="theme" class="quiet">Tema claro</button>
+</header>
+<div class="sub" role="region" aria-label="Secciones y herramientas">
+  <h1 class="hide">Panel de TollWatch</h1>
+  <nav id="tabs" aria-label="Secciones del panel">
+    <button data-tab="panel">Resumen</button>
     <button data-tab="alerts">Alertas <b id="n-alerts"></b></button>
     <button data-tab="flows">Conexiones <b id="n-flows"></b></button>
     <button data-tab="usage">Consumo <b id="n-usage"></b></button>
@@ -18,20 +30,15 @@
     <button data-tab="ports">Puertos <b id="n-ports"></b></button>
     <button data-tab="rules">Reglas <b id="n-rules"></b></button>
   </nav>
-  <div id="sources"></div>
-</header>
-<div class="toolbar" role="region" aria-label="Filtros y opciones">
+  <span class="grow"></span>
+  <button id="pause" class="quiet" aria-pressed="false">Pausar</button>
+  <a class="btn quiet" href="/api/export">Exportar datos</a>
+  <button id="logout" class="quiet" hidden>Salir</button>
+</div>
+<div class="toolbar" role="region" aria-label="Filtros">
   <div id="ranges" class="seg" role="group" aria-label="Período"></div>
   <input id="filter" type="search" spellcheck="false" aria-label="Filtro">
-  <div id="chips"></div>
-  <span class="grow"></span>
-  <button id="pause" aria-pressed="false">Pausar</button>
-  <button id="theme">Tema claro</button>
-  <a class="btn" href="/carretera">Ver carretera</a>
-  <a class="btn" href="/ia">Analista IA</a>
-  <a class="btn" href="/config">Configurar</a>
-  <a class="btn" href="/api/export">Exportar JSON</a>
-  <button id="logout" hidden>Salir</button>
+  <div id="chips" role="group" aria-label="Filtros rápidos"></div>
 </div>
 <main class="whole">
 <div id="panel" hidden></div>

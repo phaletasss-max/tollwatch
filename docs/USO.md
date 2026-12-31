@@ -33,7 +33,9 @@ Cómo usar TollWatch todos los días, aunque nunca hayas usado un SOC. Las captu
 No hace falta ser administrador. La primera vez puede tardar un poco más, porque instala PyYAML en una carpeta propia si falta.
 
 - Carretera: <http://127.0.0.1:3054>
-- Panel completo: <http://127.0.0.1:8900>
+- Panel: <http://127.0.0.1:8900>
+
+El menú de arriba (abajo en el teléfono) lleva a todas las pantallas: Carretera, Panel, Analista IA, Aprender y Configurar.
 
 **Solo vigila mientras está abierto.** Para detenerlo, cerrá la ventana o apretá Ctrl+C. Las alertas quedan guardadas.
 
@@ -168,7 +170,7 @@ Tarda unos segundos, porque primero tiene que detectar: un programa rápido pued
 
 | Pestaña | Para qué sirve |
 |---|---|
-| Panel | Resumen: riesgo, alertas abiertas, plazos y mapa de conexiones |
+| Resumen | Por dónde empezar, riesgo, alertas abiertas, plazos y mapa de conexiones |
 | Alertas | La lista de trabajo |
 | Conexiones | Con quién habló cada programa |
 | Consumo | CPU, memoria y disco de cada programa |
@@ -248,16 +250,16 @@ le mandaron. No la uses como único control.
 
 ![Alertas](alertas.png)
 
-1. En **Alertas**, empezá por la de nivel más alto o la que esté fuera de plazo.
+1. En **Resumen**, apretá **Revisar esta alerta**: abre la más grave que nadie miró todavía. En **Alertas** está la lista entera.
 2. Leé el detalle y seguí la lista **Qué revisar**.
 3. Preguntate: ¿conozco este programa? ¿Estaba haciendo algo que lo explique? ¿Está en una carpeta normal y firmado?
 4. Escribí una nota con lo que viste y elegí una decisión:
 
 | Decisión | Cuándo |
 |---|---|
-| En curso | La estás mirando. Frena el plazo |
-| Falso positivo | Es normal. Esa misma alerta no vuelve a avisar |
-| Cerrada | Resuelta. Si vuelve a pasar después de una hora, se reabre |
+| La estoy revisando | La estás mirando. Frena el plazo |
+| Es una falsa alarma | Es normal. Esa misma alerta no vuelve a avisar |
+| Resuelta, cerrar | Ya no hay nada que hacer. Si vuelve a pasar después de una hora, se reabre |
 | N2 o N3 | Necesitás ayuda de alguien con más experiencia |
 
 Si hay varias abiertas de la misma regla, debajo aparece **Cerrar también las otras**. No las silencia: si vuelve a pasar, avisa.

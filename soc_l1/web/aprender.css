@@ -1,17 +1,15 @@
-.learn header { align-items: center; gap: 8px 14px; padding: 7px 14px; }
 #score { margin-left: auto; color: var(--dim); }
 .learn main { display: block; overflow: auto; padding: 14px 20px 40px; flex: 1; }
 .learn main > * { max-width: 1000px; margin-left: auto; margin-right: auto; }
-.note { color: var(--dim); font-size: 13px; margin: 0 auto 8px; }
+.note { color: var(--dim); font-size: 14px; margin: 0 auto 8px; }
 #scene { display: block; width: 100%; height: clamp(230px, 40vh, 380px); }
 .host { display: grid; grid-template-columns: 190px 1fr; gap: 20px; align-items: center; margin-top: 12px; min-height: 230px; }
 #claude { width: 190px; height: 190px; }
-#talk h1 { font-size: 20px; margin: 0 0 8px; } .say { font-size: 18px; line-height: 1.5; margin: 0 0 16px; max-width: 62ch; }
+#talk h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; } .say { font-size: 19px; line-height: 1.5; margin: 0 0 16px; max-width: 62ch; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; } .row button, .row .btn { padding: 8px 16px; }
-.learn .main { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
-.options { display: grid; gap: 8px; } .options button { white-space: normal; text-align: left; padding: 10px 14px; font-size: 15px; }
+.options { display: grid; gap: 8px; } .options button { white-space: normal; text-align: left; padding: 10px 14px; font-size: 16px; }
 .options .yes { border-color: var(--ok); box-shadow: inset 4px 0 var(--ok); } .options .no { border-color: var(--critica); box-shadow: inset 4px 0 var(--critica); }
-.answer { min-height: 3em; margin: 10px 0 4px; font-size: 15px; } .rule { color: var(--dim); font-size: 13px; margin: 0 0 12px; }
+.answer { min-height: 3em; margin: 10px 0 4px; font-size: 16px; } .rule { color: var(--dim); font-size: 14px; margin: 0 0 12px; }
 #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 #list button { white-space: normal; text-align: left; padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
 #list [aria-current] { border-color: var(--accent); background: var(--sel); } #list .done { color: var(--ok); }

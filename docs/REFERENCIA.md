@@ -146,7 +146,7 @@ consolas no se puede ejecutar; en los que tienen navegador se puede abrir el pan
 
 1. En **Alertas**, empezar por las de mayor nivel y las que están fuera de plazo.
 2. Seguir «Qué revisar» y mirar la evidencia: proceso, firma, ruta, proceso padre, destino.
-3. Escribir una nota y decidir: *En curso*, escalar a N2 o N3, *Falso positivo* (silencia esa misma alerta) o *Cerrada*
+3. Escribir una nota y decidir: *La estoy revisando*, escalar a N2 o N3, *Es una falsa alarma* (silencia esa misma alerta) o *Resuelta, cerrar*
    (se reabre si reaparece después de una hora).
 4. Para escalar, **Exportar ticket** genera un `.md` con todo.
 

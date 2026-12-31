@@ -59,7 +59,7 @@ function forensicNodes(d) {
       r.scope === 'publica' ? el('p', { class: 'links' }, F.link('https://www.virustotal.com/gui/ip-address/' + encodeURIComponent(r.ip), 'Ver IP en VirusTotal'), F.link('https://www.abuseipdb.com/check/' + encodeURIComponent(r.ip), 'Ver en AbuseIPDB')) : null,
       r.alerts.length ? el('p', {}, 'Otras alertas de esta IP:') : null,
       r.alerts.length ? el('ul', {}, ...r.alerts.map(a => el('li', {}, `${a.title} (nivel ${a.level}, ×${a.count})`))) : null),
-    d.times.length > 1 ? F.section('Últimas veces', el('p', { class: 'times' }, d.times.map(F.when).join('  ·  '))) : null,
+    d.times.length > 1 ? F.section('Últimas veces', el('p', { class: 'times' }, d.times.map(F.when).join(' ,  '))) : null,
   ].filter(Boolean);
 }
 const loadForensics = (kind, id) => fetch(`/api/forensics?kind=${kind}&id=${id}`).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -101,6 +101,22 @@ function responseBox(kind, id) {
   answering = { key, node };
   return node;
 }
+
+/** «Vigilando 4 fuentes», con el detalle al abrirlo. Si algo falla, lo dice sin tener que abrir nada. */
+let watchKey = '';
+function watchStatus(box, status) {
+  const stale = s => !s.ok || (s.every && s.last && Date.now() / 1000 - s.last > 30 + 2 * s.every), bad = status.sources.filter(stale);
+  const line = s => [s.name, s.ok && stale(s) ? 'sin datos' : s.msg.slice(0, 90), s.off ? '' : stale(s) ? 'bad' : s.limited ? 'media' : 'good'];
+  const rows = [...status.sources.map(line), line(status.proxy), ['Listas de amenazas', `${status.iocs.toLocaleString('es')} indicadores`, '']], key = JSON.stringify(rows);
+  if (key === watchKey) return;  // redibujar lo cerraría mientras se lee
+  watchKey = key;
+  const n = status.sources.length, open = box.firstElementChild?.open;
+  const node = el('details', {}, el('summary', { class: bad.length ? 'bad' : 'good' }, bad.length ? `Con problemas: ${bad.map(s => s.name).join(', ')}` : `Vigilando ${n} ${n === 1 ? 'fuente' : 'fuentes'}`),
+    el('ul', {}, ...rows.map(([name, text, cls]) => el('li', {}, el('span', {}, name), el('b', { class: cls }, text)))));
+  node.open = !!open;
+  box.replaceChildren(node);
+}
+function watchLost(box) { watchKey = ''; box.replaceChildren(el('b', { class: 'bad' }, 'Sin conexión con TollWatch')); }
 
 /** Lleva la alerta al analista. No envía nada: eso se confirma allá. */
 const askAnalyst = id => id ? el('p', {}, el('a', { class: 'btn', href: '/ia#alerta=' + id }, 'Preguntarle a la IA')) : null;

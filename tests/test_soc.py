@@ -901,7 +901,7 @@ class ServerTest(unittest.TestCase):
                                   call("/api/policy/add", {"kind": "ip", "value": "10.0.0.9", "action": "avisar"}, X_SOC="1")[0]], [403, 400, 200, 200])
                 view = json.loads(call("/api/policy")[1])
                 self.assertEqual((len(view["policy"]["lists"]), next(r["level"] for r in view["rules"] if r["key"] == "RED-020")), (2, 15))
-                self.assertEqual([call(p)[0] for p in ("/config", "/config.js", "/config.css", "/forensics.js", "/neural.js", "/aprender", "/aprender.js", "/claude.js", "/ia", "/ia.js", "/api/ia", "/api/ia/informe?id=1&formato=html", "/api/forensics?kind=flows&id=999999", "/api/forensics?kind=settings&id=1")], [200] * 11 + [400, 404, 400])
+                self.assertEqual([call(p)[0] for p in ("/panel", "/overpass.woff2", "/config", "/config.js", "/config.css", "/forensics.js", "/neural.js", "/aprender", "/aprender.js", "/claude.js", "/ia", "/ia.js", "/api/ia", "/api/ia/informe?id=1&formato=html", "/api/forensics?kind=flows&id=999999", "/api/forensics?kind=settings&id=1")], [200] * 13 + [400, 404, 400])
                 self.assertIn(b"road.js", call("/", base=f"http://127.0.0.1:{road}")[1])
                 self.assertEqual([call("/api/state", base=f"http://127.0.0.1:{road}")[0], call("/api/state", base=f"http://127.0.0.1:{road}", Host="malo.example")[0]], [200, 403])
                 self.assertEqual([call("/api/actions")[0], call("/api/respond", {"action": "terminar", "kind": "procs", "id": 1})[0], call("/api/respond", {"action": "terminar", "kind": "procs", "id": 999999}, X_SOC="1")[0],

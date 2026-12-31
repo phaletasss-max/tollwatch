@@ -8,8 +8,18 @@
 <link rel="stylesheet" href="/config.css">
 </head>
 <body class="config">
-<header>
-  <strong class="brand">TollWatch <span>configuración</span></strong>
+<header class="site">
+  <strong class="brand">TollWatch</strong>
+  <nav aria-label="Pantallas">
+    <a href="/carretera">Carretera</a>
+    <a href="/panel">Panel</a>
+    <a href="/ia">Analista IA</a>
+    <a href="/aprender">Aprender</a>
+    <a href="/config" aria-current="page">Configurar</a>
+  </nav>
+  <span id="saved" role="status"></span>
+</header>
+<div class="sub">
   <nav id="tabs" aria-label="Secciones">
     <button data-tab="puerto">Puertos</button>
     <button data-tab="ip">IPs y dominios</button>
@@ -19,10 +29,7 @@
     <button data-tab="avisos">Avisos</button>
     <button data-tab="plazos">Plazos</button>
   </nav>
-  <span id="saved" role="status"></span>
-  <a class="btn" href="/carretera">Carretera</a>
-  <a class="btn" id="to-panel" href="/">Panel completo</a>
-</header>
+</div>
 <main id="page"></main>
 <script src="/session.js"></script>
 <script src="/config.js"></script>

@@ -125,7 +125,7 @@ const Neural = (() => {
   }
   function label(text, x, y, alpha, align, size, strong) {
     g.globalAlpha = alpha; g.textAlign = align; g.textBaseline = 'middle';
-    g.font = `${strong ? 600 : 400} ${size}px "Segoe UI",system-ui,sans-serif`;
+    g.font = `${strong ? 600 : 400} ${size}px Overpass,"Segoe UI",system-ui,sans-serif`;
     g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeStyle = look.bg; g.strokeText(text, x, y);
     g.fillStyle = strong ? look.text : look.dim; g.fillText(text, x, y);
   }
@@ -193,8 +193,8 @@ const Neural = (() => {
       if (c.look.run && c.look.ai) decal(g, c.look.ai, c.x - c.r * .85, c.y + c.r * .8, Math.max(8, c.r * .5));
       if (c.risk !== 'pasa') badge(c, c.risk);
       const above = Math.sin(c.angle) < 0 ? -1 : 1, y = c.y + above * (c.r * 1.75 + 9);
-      label(cut(c.name, small ? 13 : 22) + (c.look.admin ? ' · admin' : ''), c.x, y, c.a, 'center', small ? 11.5 : 12.5, true);
-      if (c.load && !small) label(`${cpuText(c.load)} · ${memText(c.load)}`, c.x, y + above * 14, c.a, 'center', 11);
+      label(cut(c.name, small ? 13 : 22) + (c.look.admin ? ', admin' : ''), c.x, y, c.a, 'center', small ? 11.5 : 12.5, true);
+      if (c.load && !small) label(`${cpuText(c.load)}, ${memText(c.load)}`, c.x, y + above * 14, c.a, 'center', 11);
     }
     if (!shown.length) label('Esperando actividad…', core.x, core.y - core.r * 2.4, 1, 'center', 13);
     const hidden = [...cells.values()].filter(c => !c.show).length;

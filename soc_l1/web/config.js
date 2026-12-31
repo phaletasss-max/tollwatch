@@ -61,7 +61,7 @@ function lists(kind) {
     e.preventDefault();
     const entry = { kind, value: value.value, dir: way.value, action: action.value, level: +level.value, note: note.value };
     try { await save(p => p.lists.push(entry)); } catch (x) { error.textContent = x.message[0].toUpperCase() + x.message.slice(1); }
-  } }, el('label', {}, name, value), ports ? el('label', {}, 'Cuándo', way) : null, el('label', {}, 'Qué hacer', action), el('label', {}, 'Nivel del aviso', level), el('label', {}, 'Nota', note), el('button', {}, 'Agregar'), error);
+  } }, el('label', {}, name, value), ports ? el('label', {}, 'Cuándo', way) : null, el('label', {}, 'Qué hacer', action), el('label', {}, 'Nivel del aviso', level), el('label', {}, 'Nota', note), el('button', { class: 'main' }, 'Agregar'), error);
   const rows = data.policy.lists.filter(e => e.kind === kind);
   return [el('h1', {}, title), el('p', {}, text), ports ? openPorts() : null, el('h2', {}, 'Agregar una regla'), form, el('h2', {}, 'Tus reglas'),
     rows.length ? el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, name), ports ? el('th', {}, 'Cuándo') : null, el('th', {}, 'Qué hace'), el('th', {}, 'Nota'), el('th', {}))),
@@ -184,7 +184,6 @@ function render() {
   const y = $('page').scrollTop, view = { niveles: levels, plazos: terms, respuesta: answers, avisos: notices }[tab] || (() => lists(tab));
   $('page').replaceChildren(...view().filter(Boolean));
   $('page').scrollTop = y;
-  if (location.protocol === 'http:' && +location.port !== data.web_port) $('to-panel').href = `http://${location.hostname}:${data.web_port}/`;
 }
 async function load() {
   const r = await fetch('/api/policy');

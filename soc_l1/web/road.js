@@ -104,14 +104,13 @@ function renderLog() {
   document.querySelector('#log tbody').replaceChildren(...rows.map(e => {
     const m = e.move;
     return el('tr', { tabindex: 0, 'data-id': e.id, 'aria-selected': chosen === m, onclick: () => choose(m), onkeydown: ev => { if (ev.key === 'Enter') choose(m); } },
-      el('td', { class: 'num' }, clock(e.t)), el('td', {}, el('span', { class: 'res' }, icon(e.result), RESULT[e.result].name)), el('td', {}, ...lookIcons(m), m.who, lookOf(m).admin ? el('span', { class: 'gold' }, ' · admin') : null),
+      el('td', { class: 'num' }, clock(e.t)), el('td', {}, el('span', { class: 'res' }, icon(e.result), RESULT[e.result].name)), el('td', {}, ...lookIcons(m), m.who, lookOf(m).admin ? el('span', { class: 'gold' }, ', admin') : null),
       el('td', {}, wayText(m)), el('td', { class: 'mono' }, peerText(m) || m.src), el('td', { class: 'num' }, e.n > 1 ? `×${e.n}` : ''));
   }));
   if (focusRow) [...document.querySelectorAll('#log tbody tr')].find(r => r.dataset.id === focusRow)?.focus({ preventScroll: true });
 }
 
 /* ---------- Costado: guía o detalle ---------- */
-let panelBase = '';
 function choose(m) {
   chosen = m;
   document.body.classList.toggle('detail-open', !!m);
@@ -146,7 +145,7 @@ function renderSide() {
   if (!m.sample) fillFile(m, file);
   const load = usageOf(m), look = lookOf(m);
   const pairs = [['Tipo', KIND[m.kind]], ['Se ejecutó con', look.run && LOGOS[look.run].name], ['Lo abrió', look.ai && (look.ai === 'ia' ? 'Un asistente de IA' : `${LOGOS[look.ai].name} (IA)`)], ['Permisos', look.admin && el('span', { class: 'gold' }, 'Administrador')], ['Sentido', wayText(m)], ['Con quién', peerText(m)], ['IP', f.raddr],
-    ['Red', { publica: 'Internet', lan: 'Red local' }[m.net]], ['Equipo', m.src], ['Consumo', load && `CPU ${cpuText(load)} · RAM ${memText(load)}${load.odd ? ', fuera de lo habitual' : ''}`], ['Firma', f.signer], ['Ruta', f.path], ['Comando', f.cmd], ['Hora', clock(m.t)]].filter(p => p[1] && !(m.kind === 'auto' && !m.sample && ['Ruta', 'Comando', 'Firma', 'IP', 'Red'].includes(p[0])));
+    ['Red', { publica: 'Internet', lan: 'Red local' }[m.net]], ['Equipo', m.src], ['Consumo', load && `CPU ${cpuText(load)}, RAM ${memText(load)}${load.odd ? ', fuera de lo habitual' : ''}`], ['Firma', f.signer], ['Ruta', f.path], ['Comando', f.cmd], ['Hora', clock(m.t)]].filter(p => p[1] && !(m.kind === 'auto' && !m.sample && ['Ruta', 'Comando', 'Firma', 'IP', 'Red'].includes(p[0])));
   $('side').replaceChildren(...[el('button', { class: 'close', onclick: () => choose(null) }, 'Volver a la guía'),
     el('h2', {}, ...lookIcons(m), m.who), el('p', { class: 'res' }, icon(r), RESULT[r].name + (a ? ` (nivel ${a.level} de 15)` : '')),
     m.sample && el('p', {}, 'Esto es un ejemplo. No quedó en el registro.'),
@@ -155,7 +154,7 @@ function renderSide() {
     m.sample || !a ? null : askAnalyst(a.id),
     m.sample ? null : responseBox(...rowOf(m)), file,
     a && el('h3', {}, 'Qué revisar'), a && el('ol', {}, ...JSON.parse(a.playbook).map(s => el('li', {}, s))),
-    a && el('p', {}, el('a', { class: 'btn', href: `${panelBase}/#alerta=${a.id}` }, 'Decidir en el panel'))].filter(Boolean));
+    a && el('p', {}, el('a', { class: 'btn', href: '/panel#alerta=' + a.id }, 'Decidir en el panel'))].filter(Boolean));
 }
 
 const rowOf = m => m.kind === 'camion' ? ['alerts', m.alert] : m.kind === 'moto' ? ['http', m.row.id] : ['flows', m.row.id];
@@ -385,7 +384,7 @@ const poly = (fill, ...p) => { g.fillStyle = fill; g.beginPath(); for (let i = 0
 const disc = (x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, Math.max(0, r), 0, 7); g.fill(); };
 const halo = (x, y, r, color, a) => { const l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, `rgba(${color},${a})`); l.addColorStop(1, `rgba(${color},0)`); disc(x, y, r, l); };
 const stroke = (color, width, ...p) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
-const font = size => `600 ${size}px "Segoe UI", system-ui, sans-serif`;
+const font = size => `600 ${size}px Overpass, "Segoe UI", system-ui, sans-serif`;
 const text = (s, x, y, size, fill, align = 'center') => { g.font = font(size); g.textAlign = align; g.fillStyle = fill; g.fillText(s, x, y); };
 const noise = i => { const v = Math.sin(i * 127.1) * 43758.5; return v - Math.floor(v); };
 const SMOKE = { humo: '#7d8589', vapor: '#c9d2d7', hollin: '#3a3f43' };
@@ -474,7 +473,7 @@ function signs() {
     box(left, y - size - 1, w, size + 8, 4, C.night ? 'rgba(10,15,18,.55)' : 'rgba(255,255,255,.72)');
     text(s, left + 6, y + 1, size, C.text, 'left');
   };
-  sign('Tu equipo' + (world.cpu == null ? '' : ` · CPU ${Math.round(world.cpu)} %`), q.x + q.w / 2, q.ground - q.h - 58 * S);
+  sign('Tu equipo' + (world.cpu == null ? '' : `: CPU ${Math.round(world.cpu)} %`), q.x + q.w / 2, q.ground - q.h - 58 * S);
   sign('Red e Internet', W - 10, q.ground - horizon() * .68, true);
 }
 /** El control cruza la calzada en diagonal: poste del fondo detrás de los autos, poste del frente delante. */
@@ -684,7 +683,7 @@ function drawCar(c) {
   g.restore();
   // Nombre: siempre en los incidentes; en el tráfico normal, si hay lugar
   if (!stopped && !c.hover && cars.length > (W < 700 ? 4 : 15)) return;
-  const name = cut(c.m.who, 17) + (c.look.admin ? ' · admin' : '') + (c.all.length > 1 ? ` ×${c.all.length}` : ''), size = Math.max(10.5, 11.5 * S), y = c.y + size + 1;
+  const name = cut(c.m.who, 17) + (c.look.admin ? ', admin' : '') + (c.all.length > 1 ? ` ×${c.all.length}` : ''), size = Math.max(10.5, 11.5 * S), y = c.y + size + 1;
   g.font = font(size);
   const w = g.measureText(name).width + 8;
   g.globalAlpha = alpha;
@@ -767,7 +766,7 @@ cv.addEventListener('pointermove', e => {
     cv.classList.toggle('over', !!n);
     t.hidden = !n;
     if (!n) return;
-    t.replaceChildren(el('b', {}, n.name), lookText(n.look) ? el('div', {}, lookText(n.look)) : '', el('div', {}, n.note), n.load ? el('div', {}, `CPU ${cpuText(n.load)} · RAM ${memText(n.load)}`) : '', el('div', {}, RESULT[n.risk].name));
+    t.replaceChildren(el('b', {}, n.name), lookText(n.look) ? el('div', {}, lookText(n.look)) : '', el('div', {}, n.note), n.load ? el('div', {}, `CPU ${cpuText(n.load)}, RAM ${memText(n.load)}`) : '', el('div', {}, RESULT[n.risk].name));
     t.style.left = Math.max(4, Math.min(W - t.offsetWidth - 6, n.x - t.offsetWidth / 2)) + 'px';
     t.style.top = (n.y - t.offsetHeight - 12 > 4 ? n.y - t.offsetHeight - 12 : n.y + 60) + 'px';
     return;
@@ -777,7 +776,7 @@ cv.addEventListener('pointermove', e => {
   cv.classList.toggle('over', !!c);
   t.hidden = !c;
   if (!c) return;
-  t.replaceChildren(el('b', {}, c.m.who), lookText(lookOf(c.m)) ? el('div', {}, lookText(lookOf(c.m))) : '', el('div', {}, c.m.peer ? `${c.m.dir === 'in' ? 'desde' : 'hacia'} ${peerText(c.m)}` : c.m.src), c.load ? el('div', {}, `CPU ${cpuText(c.load)} · RAM ${memText(c.load)}`) : '', el('div', {}, c.result ? RESULT[c.result].name : 'Todavía no pasó el control'));
+  t.replaceChildren(el('b', {}, c.m.who), lookText(lookOf(c.m)) ? el('div', {}, lookText(lookOf(c.m))) : '', el('div', {}, c.m.peer ? `${c.m.dir === 'in' ? 'desde' : 'hacia'} ${peerText(c.m)}` : c.m.src), c.load ? el('div', {}, `CPU ${cpuText(c.load)}, RAM ${memText(c.load)}`) : '', el('div', {}, c.result ? RESULT[c.result].name : 'Todavía no pasó el control'));
   t.style.left = Math.max(4, Math.min(W - t.offsetWidth - 6, c.x - t.offsetWidth / 2)) + 'px';
   t.style.top = Math.max(4, c.y - (30 + loadHeight(c) - topOf(c)) * S - t.offsetHeight) + 'px';
 });
@@ -840,16 +839,12 @@ async function poll() {
     const s = await r.json();
     if (boot && boot !== s.boot) return location.reload();
     boot = s.boot;
-    if (location.protocol === 'http:' && +location.port !== s.web_port) panelBase = `http://${location.hostname}:${s.web_port}`;
-    $('to-panel').href = panelBase + '/';
-    const bad = s.status.sources.filter(x => !x.ok);
-    $('sources').replaceChildren(el('i', { class: bad.length ? 'bad' : 'good' }, bad.length ? 'Con problemas: ' : 'Vigilando: '),
-      bad.length ? bad.map(x => `${x.name} (${cut(x.msg, 50)})`).join(', ') : s.status.sources.map(x => x.name).join(', '));
+    watchStatus($('sources'), s.status);
     receive(s);
     weather(s);
   } catch (e) {
     console.error(e);
-    $('sources').replaceChildren(el('i', { class: 'bad' }, 'Sin conexión con el SOC'));
+    watchLost($('sources'));
   }
   setTimeout(poll, 1500);
 }
@@ -867,7 +862,7 @@ function setView(on) {
   cars = []; bits = []; $('tip').hidden = true;
   $('mode').textContent = on ? 'Ver carretera' : 'Ver red neuronal';
   $('sky').hidden = on;
-  document.querySelector('.brand span').textContent = on ? 'red neuronal' : 'carretera';
+  document.querySelector('.sub h1').textContent = on ? 'Con quién habla cada programa' : 'Quién entra y quién sale de tu equipo';
   document.title = 'TollWatch: ' + (on ? 'red neuronal' : 'carretera');
   cv.setAttribute('aria-label', (on ? 'Red animada: el equipo al centro, sus programas y los equipos con los que hablan.' : 'Carretera animada: cada vehículo es un movimiento de red o del equipo.') + ' El registro de abajo tiene la misma información en texto.');
   if (on) Neural.start();
