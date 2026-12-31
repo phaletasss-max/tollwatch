@@ -1,10 +1,12 @@
 """Linux y Android (ss o /proc), macOS y BSD (lsof + ps). Sin privilegios: se ven los procesos del usuario actual."""
+import ctypes
 import os
 import re
 import shutil
 import socket
 import struct
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -23,7 +25,7 @@ SS_STATES = {"ESTAB": "ESTABLISHED", "SYN-SENT": "SYN_SENT", "SYN-RECV": "SYN_RC
 PROC_STATES = {1: "ESTABLISHED", 2: "SYN_SENT", 3: "SYN_RCVD", 4: "FIN_WAIT1", 5: "FIN_WAIT2", 6: "TIME_WAIT", 8: "CLOSE_WAIT",
                9: "LAST_ACK", 11: "CLOSING", 12: "SYN_RCVD"}
 PROC_NET = Path("/proc/net")
-CONSOLES = re.compile(r"^(python|pypy|perl|ruby|php|node|lua)[\d.]*$|^(ba|z|da|k|a|fi)?sh$|^(nc|ncat|netcat|socat)")
+CONSOLES = re.compile(r"^(python|pypy|perl|ruby|php|node|lua)[\d.]*$|^(ba|z|da|k|a|fi)?sh$|^(nc|ncat|netcat|socat)", re.I)  # en macOS el intérprete se llama «Python»
 MAX_CMD = 131_072
 HELPERS = {"ss", "lsof", "ps", "journalctl", "openssl", "arp", "init"}  # init: así se ve desde WSL un programa de Windows lanzado por el SOC
 
@@ -44,6 +46,19 @@ def run(*cmd, ok=(0,)):
     if r.returncode not in ok:
         raise RuntimeError(f"{cmd[0]}: {r.stderr.strip()[:150]}")
     return r.stdout
+
+
+def real_path(pid, lib=[]):
+    """macOS: el programa que ejecuta un proceso, según el sistema. Lo que muestra ps lo puede inventar el propio programa. Vacío si no se sabe."""
+    if sys.platform != "darwin":
+        return ""
+    try:
+        if not lib:
+            lib.append(ctypes.CDLL("/usr/lib/libproc.dylib"))
+        buf = ctypes.create_string_buffer(4096)
+        return os.fsdecode(buf.value) if lib[0].proc_pidpath(pid, buf, 4096) > 0 else ""
+    except (OSError, AttributeError):
+        return ""
 
 
 class UnixCollector(Collector):
@@ -336,9 +351,12 @@ class LsofCollector(UnixCollector):
     def known(self, current):
         """El que ya se había visto conserva su ficha: quién lo abrió, su número en la base y si ya avisó."""
         for pid, p in current.items():
+            path = real_path(pid)
+            if path:
+                p.update(path=path, name=file_name(path), raw=p["line"])  # raw: se puede saber si es una copia del padre
             old = self.procs.get(pid)
             if old and old["start"] == p["start"]:
-                if (old["path"], old["raw"]) == (p["path"], p["raw"]):
+                if (old["path"], old["line"]) == (p["path"], p["line"]):
                     current[pid] = old
                 else:
                     p["new"] = True  # el mismo proceso cargó otro programa
@@ -357,7 +375,7 @@ class LsofCollector(UnixCollector):
                 continue
             pid = int(f[0])
             path = paths.get(pid, "").strip()
-            out[pid] = {**NO_PROC, "name": file_name(path), "path": path, "cmd": f[8][:1000], "full": f[8], "raw": f[8], "ppid": int(f[1]),
+            out[pid] = {**NO_PROC, "name": file_name(path).lstrip("-"), "path": path, "cmd": f[8][:1000], "full": f[8], "line": f[8], "ppid": int(f[1]),
                         "start": " ".join(f[3:8]), "owner": "usuario" if int(f[2]) == me else "admin", "elevated": f[2] == "0"}
         return out
 
@@ -386,7 +404,7 @@ class LsofCollector(UnixCollector):
         text = run("lsof", "-nP", "-iTCP", "-iUDP", "-FpfPnT", ok=(0, 1))
         for pid, (local, remote) in self.wired(text).items():
             p = self.procs.get(pid)
-            if p and pid not in self.tracker.own_pids and not p.get("wired") and CONSOLES.match(p["name"]):
+            if p and pid not in self.tracker.own_pids and not p.get("wired") and (CONSOLES.match(p["name"]) or "raw" not in p):  # sin raw, el nombre no es de fiar
                 self.console(p, pid, local, remote)
         return self.parse_lsof(text)
 

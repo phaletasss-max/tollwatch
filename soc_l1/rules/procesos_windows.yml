@@ -409,7 +409,7 @@ id: 0c8f1d3e-52b7-4a6d-8e19-b7d6a2c95f40
 description: Guarda las órdenes escritas a mano, a veces con contraseñas. La orden puede leerlo o borrarlo; si parece que lo modifica, avisa también PROC-083.
 logsource: {category: process_creation, product: windows}
 detection:
-  read: {CommandLine|contains: ConsoleHost_history}
+  read: {CommandLine|contains: [ConsoleHost_history, HistorySavePath]}
   condition: read
 falsepositives: [Un asistente de programación que revisa lo que hiciste]
 tags: [attack.credential-access, attack.defense-evasion, attack.t1552.003, attack.t1070.003]

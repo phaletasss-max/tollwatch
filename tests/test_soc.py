@@ -566,7 +566,7 @@ class NoiseTest(Base):
             self.store.db.execute("DELETE FROM alerts")
 
     def test_el_historial_de_powershell(self):
-        for tail, wipes in (("Get-Content $h -Tail 30 2>&1", False), ("Get-Content $h 2>$null", False), *((x, True) for x in ("'' *> $h", "'' > $h", "Remove-Item $h", "Clear-Content $h", "mv $h x", "[IO.File]::Delete($h)")), ("Remove-Item C:\\x\\ConsoleHost_history.txt", True)):
+        for tail, wipes in (("Get-Content $h -Tail 30 2>&1", False), ("Get-Content $h 2>$null", False), *((x, True) for x in ("'' *> $h", "'' > $h", "Remove-Item $h", "Clear-Content $h", "mv $h x", "1 > $nullx", "Add-Content $h x", "[IO.File]::Delete($h)")), ("Remove-Item C:\\x\\ConsoleHost_history.txt", True)):
             got = self.proc(r"C:\Program Files\PowerShell\7\pwsh.exe", "pwsh -Command $h='C:\\x\\ConsoleHost_history.txt'; " + tail)
             self.assertEqual(("PROC-085" in got, "PROC-083" in got, "PROC-025" in got), (True, wipes, False), tail)
 
@@ -780,7 +780,8 @@ class CollectorTest(Base):
         c = LsofCollector("macOS", self.tracker("macos"), {"interval": 2})
         ps = lambda cmd="/bin/sh -i": (" 1 0 501 Tue Dec 23 10:00:00 2026 /sbin/launchd\n 70 1 501 Tue Dec 23 10:00:00 2026 " + cmd + "\n 73 1 501 Tue Dec 23 10:00:00 2026 /x/Navegador\n", f"1 /sbin/launchd\n70 {cmd.split()[0]}\n73 /x/Navegador\n")
         out = ps()
-        with unittest.mock.patch("soc_l1.collectors.unix.run", side_effect=lambda *a, **k: text if a[0] == "lsof" else out["comm=" in a[2]]), unittest.mock.patch("os.getuid", return_value=501, create=True):
+        real = {1: "/sbin/launchd", 70: "/bin/sh", 73: "/x/Navegador"}  # ps lo puede falsificar
+        with unittest.mock.patch("soc_l1.collectors.unix.run", side_effect=lambda *a, **k: text if a[0] == "lsof" else out["comm=" in a[2]]), unittest.mock.patch("soc_l1.collectors.unix.real_path", side_effect=lambda pid: real[pid]), unittest.mock.patch("os.getuid", return_value=501, create=True):
             c.scan()
             first = c.procs[70]
             c.sockets()
@@ -789,7 +790,7 @@ class CollectorTest(Base):
             self.assertTrue(first["id"] and first["parent"])
             c.sockets()
             self.assertEqual((self.alerts()["PY-021"]["count"], json.loads(self.alerts()["PY-021"]["evidence"])["ProcessName"]), (1, "sh"))
-            out = ps("/usr/bin/nc -l 9")
+            real[70] = "/usr/bin/nc"  # cambió de programa y conserva el texto del anterior
             c.scan()
             self.assertEqual((c.procs[70]["name"], c.procs[70]["id"] != first["id"]), ("nc", True))
 
