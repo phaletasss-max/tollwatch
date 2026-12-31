@@ -191,14 +191,15 @@ class LinuxCollector(UnixCollector):
                 if same and path and time.monotonic() - old["seen"] > 3:
                     out[pid] = old
                     continue
-                raw = (base / "cmdline").read_bytes()[:MAX_CMD]
+                raw = (base / "cmdline").read_bytes()
+                raw, cut = raw[:MAX_CMD], max(0, len(raw) - MAX_CMD)
                 if same and raw == old["raw"] and (path or name == old["comm"]):
                     out[pid] = old
                     continue
                 argv = os.fsdecode(raw).rstrip("\0").split("\0")
                 out[pid] = {**NO_PROC, "name": file_name(path.removesuffix(" (deleted)")) or name, "path": path, "cmd": " ".join(argv).strip(),
                             "ppid": int(fields[1]), "start": fields[19], "owner": "usuario" if uid == me else "admin", "elevated": uid == 0, "ticks": int(fields[19]), "seen": time.monotonic(), "raw": raw, "comm": name,
-                            "argv": argv, "new": True, "tty": self.terminal(int(fields[4])), **self.surroundings(base)}
+                            "argv": argv, "new": True, "cut": cut, "tty": self.terminal(int(fields[4])), **self.surroundings(base)}
             except (OSError, IndexError, ValueError):
                 continue  # terminó mientras se leía
         return out

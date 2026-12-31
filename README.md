@@ -38,7 +38,7 @@ Se detiene con Ctrl+C o cerrando la ventana. De fábrica solo observa y avisa: c
 | | |
 |---|---|
 | **Se entiende de un vistazo** | Cada conexión es un auto que pasa por un peaje. Lo peligroso choca contra la barrera. También se ve como una red neuronal |
-| **Detecta** | 217 reglas propias en formato Sigma, con técnicas de MITRE ATT&CK. Lee los scripts de Python sin ejecutarlos |
+| **Detecta** | 218 reglas propias en formato Sigma, con técnicas de MITRE ATT&CK. Lee los scripts de Python sin ejecutarlos |
 | **Avisa** | Una notificación del sistema, aunque tengas la página cerrada |
 | **Explica de dónde vino** | Qué programa abrió a cuál, con qué comando, quién lo firmó y con quién habló |
 | **Responde** | Pausar, terminar o poner en cuarentena un programa tuyo, con confirmación |

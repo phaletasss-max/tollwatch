@@ -234,9 +234,11 @@ id: 25359a7d-a615-5076-b926-78b9c0833f3c
 logsource: {category: process_creation, product: windows}
 detection:
   wevt: {Image|endswith: '\wevtutil.exe', CommandLine|re|i: '\s(cl|clear-log)\s'}
-  ps: {CommandLine|contains: [Clear-EventLog, 'Remove-EventLog', 'ConsoleHost_history.txt', 'Set-PSReadlineOption -HistorySaveStyle SaveNothing']}
+  ps: {CommandLine|contains: [Clear-EventLog, 'Remove-EventLog', 'Set-PSReadlineOption -HistorySaveStyle SaveNothing']}
   fsutil: {CommandLine|contains|all: [fsutil, usn, deletejournal]}
-  condition: 1 of them
+  _hist: {CommandLine|contains: ConsoleHost_history}
+  _wipe: {CommandLine|re|i: '\b(Remove-Item|ri|rm|del|erase|Clear-Content|clc|Set-Content|Out-File|New-Item|Move-Item|WriteAll\w+|Delete)\b|(?<![0-9*&=-])>\s*["''$\w]'}
+  condition: 1 of them or (_hist and _wipe)
 tags: [attack.defense-evasion, attack.t1070.001, attack.t1070.003]
 soc: {key: PROC-025, level: 13, title: "{ProcessName} borra registros o historial"}
 ---
@@ -403,3 +405,15 @@ detection:
 falsepositives: [Instaladores como Scoop o Chocolatey]
 tags: [attack.execution, attack.command-and-control, attack.t1059.001, attack.t1105]
 soc: {key: PROC-051, level: 11, title: "Script de PowerShell que descarga y ejecuta contenido"}
+---
+title: Lectura del historial de PowerShell
+id: 0c8f1d3e-52b7-4a6d-8e19-b7d6a2c95f40
+description: Guarda las órdenes escritas a mano, a veces con contraseñas. Si además lo borra, avisa PROC-025.
+logsource: {category: process_creation, product: windows}
+detection:
+  read: {CommandLine|contains: ConsoleHost_history}
+  wipe: {CommandLine|re|i: '\b(Remove-Item|ri|rm|del|erase|Clear-Content|clc|Set-Content|Out-File|New-Item|Move-Item|WriteAll\w+|Delete)\b|(?<![0-9*&=-])>\s*["''$\w]'}
+  condition: read and not wipe
+falsepositives: [Un asistente de programación que revisa lo que hiciste]
+tags: [attack.credential-access, attack.t1552.003]
+soc: {key: PROC-085, level: 7, title: "{ProcessName} lee el historial de PowerShell, lanzado por {ParentName}"}

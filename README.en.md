@@ -30,7 +30,7 @@ By default it only watches and warns.
 | | |
 |---|---|
 | **Easy to read** | Every connection is a car going through a toll booth. Dangerous ones hit the barrier. There is a neural network view too |
-| **Detects** | 217 original rules in Sigma format, mapped to MITRE ATT&CK. Reads Python scripts without running them |
+| **Detects** | 218 original rules in Sigma format, mapped to MITRE ATT&CK. Reads Python scripts without running them |
 | **Notifies** | A system notification, even with the page closed |
 | **Shows where it came from** | Which program opened which, with what command, who signed it and who it talked to |
 | **Responds** | Pause, terminate or quarantine one of your programs, after you confirm |

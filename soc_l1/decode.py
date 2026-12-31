@@ -21,7 +21,7 @@ def _open(text, encoding):
 
 def decoded(cmd):
     """El texto que contienen, o vacío si alguna parte no se pudo leer entera."""
-    if len(cmd) >= LIMIT:
+    if len(cmd) > LIMIT:
         return ""
     found = [(m[1], "utf-16-le") for m in POWERSHELL.finditer(cmd)] + [(m[1], "utf-8") for m in SHELL.finditer(cmd)]
     texts = [_open(t, enc) for t, enc in found[:5]]
