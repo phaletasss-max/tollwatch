@@ -165,8 +165,9 @@ class Tracker:
         full = p.pop("full", p["cmd"])
         found = tokens.find(full, "línea de comandos") + p.pop("env_tokens", []) + (report["tokens"] if report else [])
         full = BLANK.sub(lambda m: "\n" if "\n" in m[0] or "\r" in m[0] else " ", full)
-        inside, omitted = tokens.redact(decoded(full)), max(int(p.pop("cut", 0)), len(full) - RULE_TEXT, 0)
-        full = tokens.redact(full)
+        inside, size = tokens.redact(decoded(full)), len(full)
+        full = tokens.redact(full)  # puede quedar más larga
+        omitted = max(int(p.pop("cut", 0)), size - RULE_TEXT, len(full) - RULE_TEXT, 0)
         if len(full) > RULE_TEXT:  # solo pasa fuera de Windows: el principio y el final, y avisa NIX-035
             full = f"{full[:RULE_TEXT * 3 // 4]}\n…\n{full[-RULE_TEXT // 4:]}"
         p["cmd"] = tokens.redact(p["cmd"])[:1000]  # a la base no llega ningún valor secreto

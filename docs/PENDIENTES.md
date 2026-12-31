@@ -5,6 +5,7 @@
 ## Hecho el 31/12/2026
 
 - Las reglas leen la orden completa y no solo los primeros 1000 caracteres: antes alcanzaba con relleno para esquivarlas. La alerta muestra la parte que la causó.
+- `tools/arranque.py`: abre TollWatch entero con datos aparte y corre el simulacro. GitHub lo hace en cada cambio, también en una Mac.
 
 ## Hecho el 30/12/2026
 
